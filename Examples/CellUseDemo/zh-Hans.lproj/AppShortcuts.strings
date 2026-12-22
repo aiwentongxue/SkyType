@@ -1,0 +1,3 @@
+"Start ${applicationName}" = "用${applicationName}启动";
+"Start a session in ${applicationName}" = "用${applicationName}开始会话";
+"Send a command with ${applicationName}" = "用${applicationName}发送指令";

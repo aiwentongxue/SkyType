@@ -1,0 +1,12 @@
+cell-use
+Copyright 2026 Raynan Wuyep and cell-use contributors.
+
+Original project code is licensed under the Apache License, Version 2.0.
+Third-party components retain their own licenses and copyright notices.
+See THIRD_PARTY_NOTICES.md and Licenses/.
+
+SkyType
+Modifications by aiwentongxue based on SkyPhone for iOS 0.30.0 (113).
+Upstream snapshot: https://github.com/anandx/skydive-ios/tree/9e2857a45c24157e200f657052a82d36a653fafa
+Changes include text commands, background session launch, notification replies,
+Live Activities, optional microphone input, keyboard and VPN handling.
