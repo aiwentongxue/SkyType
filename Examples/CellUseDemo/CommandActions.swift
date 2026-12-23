@@ -1,4 +1,8 @@
 import AppIntents
+#if !SKYTYPE_COMPAT
+import ActivityKit
+import AVFAudio
+#endif
 import Foundation
 import UIKit
 import UserNotifications
@@ -83,6 +87,9 @@ struct SendSkyText: AppIntent {
             // the app or present a keyboard over the current task.
             return .result()
         case .startVoice:
+            #if !SKYTYPE_COMPAT
+            if try await startVoiceInPlace(target: target) { return .result() }
+            #endif
             try await bringForward()
             try Task.checkCancellation()
             guard UIApplication.shared.isProtectedDataAvailable else { throw CommandLaunch.Failure.foreground }
@@ -110,7 +117,7 @@ struct SendSkyText: AppIntent {
             guard supplied != nil || ShortcutInput.saved() == preference else { throw CommandLaunch.Failure.microphoneChanged }
             #if !SKYTYPE_COMPAT
             if UIApplication.shared.applicationState != .active {
-                try await runInBackground(words: words, target: target)
+                try await runInBackground(input: .text(words), target: target)
                 return .result()
             }
             #endif
@@ -125,7 +132,10 @@ struct SendSkyText: AppIntent {
         return .result()
     }
 
-    @MainActor private func bringForward() async throws {
+}
+
+extension AppIntent {
+    @MainActor func bringForward() async throws {
         guard UIApplication.shared.applicationState != .active else { return }
         if #available(iOS 26, *) {
             guard systemContext.currentMode != .foreground else { return }
@@ -133,7 +143,8 @@ struct SendSkyText: AppIntent {
             try await continueInForeground("打开 SkyType 并开始会话。", alwaysConfirm: false)
         } else {
             #if SKYTYPE_COMPAT
-            try await requestToContinueInForeground("打开 SkyType 并开始会话。")
+            guard let shortcut = self as? any ForegroundContinuableIntent else { throw CommandLaunch.Failure.foreground }
+            try await shortcut.requestToContinueInForeground("打开 SkyType 并开始会话。")
             #endif
         }
     }
@@ -142,11 +153,36 @@ struct SendSkyText: AppIntent {
 #if SKYTYPE_COMPAT
 extension SendSkyText: ForegroundContinuableIntent {}
 #else
-extension SendSkyText: LongRunningIntent, CancellableIntent {
-    private nonisolated func runInBackground(words: String, target: CommandLaunch.Target) async throws {
+extension SendSkyText: LongRunningIntent, CancellableIntent, AudioRecordingIntent {}
+extension StartSkydiveIntent: LongRunningIntent, CancellableIntent, AudioRecordingIntent {}
+
+/// The system owns the recording indicator and long-running Live Activity.
+/// A pre-existing preference for foreground voice alone is not consent to
+/// begin sharing the microphone from another app.
+extension LongRunningIntent where Self: CancellableIntent & AudioRecordingIntent {
+    @MainActor func startVoiceInPlace(target: CommandLaunch.Target) async throws -> Bool {
+        guard target.startsSession, target.microphone, ShortcutInput.saved() == .voice else {
+            throw CommandLaunch.Failure.expired
+        }
+        guard UIApplication.shared.applicationState != .active, ShortcutInput.inPlace(),
+              AVAudioApplication.shared.recordPermission == .granted,
+              ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
+        if !UserDefaults.standard.bool(forKey: ShortcutInput.consentKey) {
+            try await requestConfirmation(dialog: "允许语音快捷指令留在当前 App，向 OpenAI 共享麦克风、屏幕和可见通知并控制手机？可在灵动岛停止，在 SkyType 设置中关闭。")
+            try Task.checkCancellation()
+            try CommandLaunch.shared.validate(target, microphone: true)
+            guard UIApplication.shared.isProtectedDataAvailable, ShortcutInput.saved() == .voice,
+                  ShortcutInput.inPlace() else { throw CommandLaunch.Failure.expired }
+            UserDefaults.standard.set(true, forKey: ShortcutInput.consentKey)
+        }
+        try await runInBackground(input: .voice, target: target)
+        return true
+    }
+
+    nonisolated func runInBackground(input: ShortcutPayload, target: CommandLaunch.Target) async throws {
         let job = UUID()
         try await performBackgroundTask { @Sendable in
-            try await SkyRuntime.shared.run(job: job, words: words, target: target, progress: self.progress)
+            try await SkyRuntime.shared.run(job: job, input: input, target: target, progress: self.progress)
         } onCancel: { _ in
             Task { @MainActor in SkyRuntime.shared.cancel(job: job) }
         }

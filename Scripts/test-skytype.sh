@@ -43,9 +43,15 @@ policy = Path("Sources/CellUseTunnel/CellUseTunnelController.swift").read_text()
 assert "ExistingLocalRoute.verify()" in policy and "manager == nil" in policy
 assert "saveToPreferences" not in policy and "startVPNTunnel" not in policy
 assert "localConnection.connectUsingExistingRoute()" in model and "localConnection.connect(" not in model
-assert "if micEnabled { try Self.activateAudio() }" in live
+assert "if micEnabled && capture == nil { try Self.activateAudio() }" in live
+assert "let io = capture ?? SkydiveAudio()" in live
+audio = (src/'SkydiveAudio.m').read_text()
+assert audio.index("if (!atomic_load(&d->_sharing)") < audio.index("AudioUnitRender(d->_unit") < audio.index("d->_deliver(flags")
+assert "if (!_unit && ![self openUnit])" in audio
+assert audio.index("_deliver = delegate.deliverRecordedData;") < audio.index("atomic_store(&_sharing,true);")
 resume = live.split("func resume(_ model:")[1].split("private func recordInput")[0]
 assert resume.index("if !micEnabled") < resume.index("return\n        }") < resume.index("capture?.startCapture()")
+assert resume.index("if !intentStart {") < resume.index("try Self.activateAudio()")
 assert "if micEnabled {" in live.split("func start(_ model:")[1].split("AVAudioApplication.requestRecordPermission()")[0]
 for name in ["func pause()", "func stop(_ reason:"]:
  assert "endCommands()" in live.split(name)[1].split("\n    }")[0]

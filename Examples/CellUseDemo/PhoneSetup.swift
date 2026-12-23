@@ -161,7 +161,7 @@ struct PhoneSetup: View {
         let device = UIDevice.current
         let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "unknown"
         let vpn = model.localConnection.status == .connected ? "已连接" : "未连接"
-        let network = (stage == .reveal && discoveryStatus == .denied) || model.lastFailure == .localNetworkDenied ? "denied" : "unknown"
+        let network = (stage == .reveal && discoveryStatus == .denied) || model.lastFailure == .localNetworkDenied ? "已拒绝" : "未知"
         return [
             "SkyType \(build), \(device.model), \(device.systemName) \(device.systemVersion)",
             "当前 VPN 状态为 \(vpn)，本地网络权限为 \(network)",

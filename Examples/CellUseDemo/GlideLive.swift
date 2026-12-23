@@ -1,4 +1,5 @@
 import AVFoundation
+import ActivityKit
 import UIKit
 import UserNotifications
 import CellUse
@@ -277,6 +278,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     private var heartbeat: Task<Void,Never>?
     private var audioMonitor: Task<Void,Never>?
     private(set) var audioReady = false
+    private(set) var endedNormally = false
     private(set) var quietInput = false
     private weak var frameModel: ProbeModel?
     private var peer: RTCPeerConnection?
@@ -362,7 +364,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     }
 
     func resume(_ model: ProbeModel) {
-        let intentStart = intentProgress != nil && !micEnabled && model.intentRestoreID != nil
+        let intentStart = intentProgress != nil && model.intentRestoreID != nil
         guard connected, !armed, model.canRestorePhone,
               (intentStart && leftApp == model.backgrounded) || (!leftApp && !model.backgrounded),
               let device, model.session?.id == device.id else { return }
@@ -384,10 +386,16 @@ private final class Events: NSObject, RTCDataChannelDelegate {
             activity.update(.sharing)
             return
         }
-        do {
-            if AVAudioSession.sharedInstance().category == .record { try PhoneMic.activate() }
-            else { try Self.activateAudio() }
-        } catch { audioFailed(); return }
+        if intentStart && (!Self.canRecordInBackground || !ShortcutInput.permitsBackgroundVoice() || intentProgress?.isCancelled == true) {
+            stop("后台语音未获授权或已取消。", .setupInterrupted)
+            return
+        }
+        if !intentStart {
+            do {
+                if AVAudioSession.sharedInstance().category == .record { try PhoneMic.activate() }
+                else { try Self.activateAudio() }
+            } catch { audioFailed(); return }
+        }
         microphone?.isEnabled = true
         guard capture?.startCapture() == true else {
             recordInput()
@@ -417,6 +425,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         audioReady = false
         quietInput = false
         message = "正在开启麦克风…"
+        progress.show("正在开启麦克风…")
         guard let pc = peer else { return }
         audioMonitor = Task {
             var health = AudioHealth(now:ProcessInfo.processInfo.systemUptime)
@@ -433,6 +442,11 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     }
                 }
                 guard !Task.isCancelled, streaming, peer === pc else { return }
+                if intentProgress != nil && (!ActivityAuthorizationInfo().areActivitiesEnabled ||
+                    intentProgress?.isCancelled == true || !UIApplication.shared.isProtectedDataAvailable) {
+                    stop()
+                    return
+                }
                 recordInput()
                 if AVAudioApplication.shared.isInputMuted {
                     pause()
@@ -455,22 +469,32 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                         if note == nil { activity.update(.sharing) }
                         quietInput = false
                         message = "请说出你的指令。"
+                        if textReady { progress.show("正在聆听，请说出指令") }
                     }
                 case .quiet:
                     if !quietInput {
                         audioReady = false
                         quietInput = true
                         message = "请关闭 SkyType，用「语音备忘录」试录。若仍然无声，请重启 iPhone。"
+                        progress.show("未检测到声音，请检查麦克风")
                     }
                 case .noVideo:
                     connection.stage = .videoStream
                     stop("屏幕画面未能发出，请重新开始会话。", .connectionFailed)
                     return
                 case .restart:
+                    // A quiet but running background input must not be
+                    // deactivated. Reopening it requires a new user gesture.
+                    if intentProgress != nil {
+                        audioReady = false
+                        progress.show("请说话以检查麦克风")
+                        continue
+                    }
                     audioReady = false
                     quietInput = false
                     diagnostics.restartedAudio()
                     message = "正在重新连接麦克风…"
+                    progress.show(message)
                     microphone?.isEnabled = false
                     capture?.stopCapture()
                     do {
@@ -499,7 +523,9 @@ private final class Events: NSObject, RTCDataChannelDelegate {
 
     private func audioFailed() {
         connection.stage = .audioStream
-        stop("麦克风已停止发送声音，请重新开始会话。", .connectionFailed)
+        let message = intentProgress == nil ? "麦克风已停止发送声音，请重新开始会话。"
+            : "后台麦克风未能发送声音（\(capture?.lastStatus ?? 0)）。请重试或在设置中关闭「语音时留在当前 App」。"
+        stop(message, .connectionFailed)
     }
 
     private func clearObservation() {
@@ -558,6 +584,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
 
     func stop(_ reason: String = "会话已结束。", _ end: GlideReport.End = .stopped) {
         guard active else { return }
+        endedNormally = end == .stopped || end == .hangup
         CommandLaunch.shared.end()
         endCommands()
         #if !SKYTYPE_COMPAT
@@ -623,15 +650,19 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         if !active { message = "" }
     }
 
-    func start(_ model: ProbeModel, _ account: GlideAccount, meter: Task<AccountUsage?,Never>, tappedAt: Double, intentProgress: Progress? = nil, microphone: Bool = false) {
+    func start(_ model: ProbeModel, _ account: GlideAccount, meter: Task<AccountUsage?,Never>, tappedAt: Double,
+               intentProgress: Progress? = nil, microphone: Bool = false, preparedInput: SkydiveAudio? = nil) {
         guard !active, model.readyToStream, let session = model.session,
+              (preparedInput != nil) == (intentProgress != nil && microphone),
               let geometry = model.latestFrame?.glideGeometry else {
             SkyPhoneAnalytics.gate(.blocked, reason:.screenUnavailable)
             message = "无法获取屏幕画面。"; return
         }
         prepareNotifications()
         self.intentProgress = intentProgress
-        micEnabled = intentProgress == nil && microphone
+        capture = preparedInput
+        micEnabled = microphone
+        endedNormally = false
         active = true; message = "请保持 SkyType 在前台，正在连接。"; device = session
         frameModel = model
         origin = ProcessInfo.processInfo.systemUptime
@@ -669,7 +700,13 @@ private final class Events: NSObject, RTCDataChannelDelegate {
             do {
                 if micEnabled {
                     SkyPhoneAnalytics.gate(.microphone)
-                    guard await AVAudioApplication.requestRecordPermission() else {
+                    let allowed: Bool
+                    if intentProgress != nil {
+                        allowed = Self.canRecordInBackground && ShortcutInput.permitsBackgroundVoice()
+                    } else {
+                        allowed = await AVAudioApplication.requestRecordPermission()
+                    }
+                    guard allowed else {
                         SkyPhoneAnalytics.gate(.blocked, reason:.microphoneDenied)
                         throw GlideError("请允许麦克风访问，或关闭麦克风后使用文字模式。")
                     }
@@ -680,7 +717,9 @@ private final class Events: NSObject, RTCDataChannelDelegate {
             } catch {
                 guard generation == id else { return }
                 trace.record(error)
-                if trace.answerTimedOut {
+                if trace.audioCode == AVAudioSession.ErrorCode.cannotInterruptOthers.rawValue {
+                    stop("系统拒绝激活麦克风。请结束其他录音或通话后重试。", failure)
+                } else if trace.answerTimedOut {
                     stop("ChatGPT 响应超时。配对已保存，请点「开始会话」重试。", failure)
                 } else if ChatGPTReachability.isNetworkFailure(error) {
                     stop("无法连接 ChatGPT，请检查 Shadowrocket 和网络。", failure)
@@ -689,7 +728,16 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         }
     }
 
-    private static func activateAudio() throws {
+    static var canRecordInBackground: Bool {
+        AVAudioApplication.shared.recordPermission == .granted &&
+        ActivityAuthorizationInfo().areActivitiesEnabled && UIApplication.shared.isProtectedDataAvailable
+    }
+
+    static func releaseVoiceSession() {
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    static func activateAudio() throws {
         let audio = AVAudioSession.sharedInstance()
         try audio.setCategory(.playAndRecord,mode:.default,options:[.defaultToSpeaker,.allowBluetoothHFP,.mixWithOthers])
         try? audio.setPreferredSampleRate(48000)
@@ -700,12 +748,12 @@ private final class Events: NSObject, RTCDataChannelDelegate {
 
     private func connect(_ model: ProbeModel, _ account: GlideAccount, _ trace: SessionConnection) async throws {
         trace.stage = .audioSession
-        if micEnabled { try Self.activateAudio() }
+        if micEnabled && capture == nil { try Self.activateAudio() }
         trace.stage = .peerCreation
         let config = RTCConfiguration()
         config.sdpSemantics = .unifiedPlan
         _ = Self.ssl
-        let io = SkydiveAudio()
+        let io = capture ?? SkydiveAudio()
         capture = io
         let factory = RTCPeerConnectionFactory(encoderFactory:RTCDefaultVideoEncoderFactory(),
             decoderFactory:RTCDefaultVideoDecoderFactory(),audioDevice:io)
@@ -906,6 +954,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     diagnostics.frame(age:-frameTime.timeIntervalSinceNow)
                     if !textReady, let token = textSession {
                         textReady = true
+                        if micEnabled && audioReady { progress.show("正在聆听，请说出指令") }
                         do {
                             if let words = try CommandLaunch.shared.firstFrame(for: token) {
                                 try sendText(words, expected: token)

@@ -13,6 +13,16 @@ import UIKit
     @ObservationIgnored private var jobID: UUID?
     @ObservationIgnored private var attempt: UUID?
     @ObservationIgnored private var operation: Task<Void, Error>?
+    #if !SKYTYPE_COMPAT
+    @ObservationIgnored private var pendingInput: SkydiveAudio?
+
+    private func releasePendingInput() {
+        guard let pendingInput else { return }
+        self.pendingInput = nil
+        pendingInput.stopCapture()
+        GlideLive.releaseVoiceSession()
+    }
+    #endif
 
     struct StartFailure: LocalizedError {
         let message: String
@@ -27,6 +37,9 @@ import UIKit
     func cancel(job: UUID) {
         guard jobID == job else { return }
         operation?.cancel()
+        #if !SKYTYPE_COMPAT
+        releasePendingInput()
+        #endif
         if let attempt, CommandLaunch.shared.owns(attempt) {
             if live.active { live.stop() }
             else { CommandLaunch.shared.abandon(attempt) }
@@ -34,11 +47,11 @@ import UIKit
     }
 
     #if !SKYTYPE_COMPAT
-    func run(job: UUID, words: String, target: CommandLaunch.Target, progress: Progress) async throws {
+    func run(job: UUID, input: ShortcutPayload, target: CommandLaunch.Target, progress: Progress) async throws {
         try Task.checkCancellation()
         guard jobID == nil, !live.active, !model.pairing, !model.testing, !model.connecting,
               !account.busy else { throw CommandLaunch.Failure.busy }
-        guard target.startsSession, !target.microphone, UIApplication.shared.isProtectedDataAvailable else {
+        guard target.startsSession, target.microphone == input.microphone, UIApplication.shared.isProtectedDataAvailable else {
             throw CommandLaunch.Failure.foreground
         }
         account.restoreIfNeeded()
@@ -47,15 +60,20 @@ import UIKit
             throw StartFailure("请先在 SkyType 中完成登录和手机配对，再重新输入指令。")
         }
         let launch = CommandLaunch.shared
-        // Background tasks only handle explicit text. The app's manual mic
-        // switch has no bearing on a shortcut and cannot enable audio here.
-        let usesMic = false
-        // Reserve and claim synchronously; SwiftUI must not start a second call.
-        try launch.submit(words, target:target, microphone:usesMic, readySession:nil) { _,_ in
-            throw CommandLaunch.Failure.expired
+        // Reserve and claim synchronously. No other scene can claim this job.
+        switch input {
+        case .voice:
+            guard ShortcutInput.permitsBackgroundVoice(), GlideLive.canRecordInBackground else {
+                throw StartFailure("请先在 SkyType 允许麦克风和实时活动，再开启后台语音。")
+            }
+            try launch.requestVoice(target, preference: .voice)
+        case .text(let words):
+            try launch.submit(words, target:target, microphone:false, readySession:nil) { _,_ in
+                throw CommandLaunch.Failure.expired
+            }
         }
         guard let request = launch.requestID else { throw CommandLaunch.Failure.expired }
-        let id = try launch.begin(request:request, microphone:usesMic)
+        let id = try launch.begin(request:request, microphone:input.microphone)
         jobID = job
         attempt = id
         starting = true
@@ -74,24 +92,47 @@ import UIKit
             jobID = nil
         }
         let work = Task { @MainActor in
-            try await self.serve(id:id, progress:progress)
+            try await self.serve(id:id, progress:progress, voice:input.microphone)
         }
         operation = work
         try await withTaskCancellationHandler {
             try await work.value
-        } onCancel: { work.cancel() }
+        } onCancel: {
+            work.cancel()
+            Task { @MainActor in self.cancel(job: job) }
+        }
     }
 
-    private func serve(id: UUID, progress: Progress) async throws {
+    private func serve(id: UUID, progress: Progress, voice: Bool) async throws {
         let launch = CommandLaunch.shared
         let tap = ProcessInfo.processInfo.systemUptime
         let minutes = UserDefaults.standard.integer(forKey:"skytype.interval")
         progress.totalUnitCount = Int64(min(60, max(1, minutes > 0 ? minutes : 30)) * 60 + 3)
-        progress.localizedDescription = "SkyType · 仅共享屏幕"
+        progress.localizedDescription = voice ? "SkyType · 屏幕与麦克风" : "SkyType · 仅共享屏幕"
         progress.localizedAdditionalDescription = "正在连接这台 iPhone"
         progress.completedUnitCount = 1
         guard !Task.isCancelled, !progress.isCancelled, launch.isConnecting(id),
               UIApplication.shared.isProtectedDataAvailable else { throw CancellationError() }
+        // The permission to begin recording belongs to the user's gesture.
+        // Start one RemoteIO unit now, with no sample delivery until the
+        // peer is ready. Never reactivate it after a slow phone connection.
+        defer { releasePendingInput() }
+        if voice {
+            guard ShortcutInput.permitsBackgroundVoice(), GlideLive.canRecordInBackground else {
+                throw CommandLaunch.Failure.microphoneChanged
+            }
+            progress.localizedAdditionalDescription = "正在准备麦克风"
+            let input = SkydiveAudio()
+            do { try GlideLive.activateAudio() }
+            catch {
+                throw StartFailure("系统无法启动后台音频（\((error as NSError).code)）。请结束其他录音或通话后重试，或关闭「语音时留在当前 App」。")
+            }
+            pendingInput = input
+            guard input.prepareCapture() else {
+                throw StartFailure("麦克风启动失败（\(input.lastStatus)）。请结束其他录音或通话后重试，或关闭「语音时留在当前 App」。")
+            }
+            progress.localizedAdditionalDescription = "麦克风已开启，正在连接 iPhone"
+        }
         model.intentRestoreID = id
         let hasScene = UIApplication.shared.connectedScenes.contains {
             $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive
@@ -100,10 +141,14 @@ import UIKit
         do {
             try await model.restorePhone()
             try Task.checkCancellation()
+            if voice && (!ShortcutInput.permitsBackgroundVoice() || !GlideLive.canRecordInBackground) {
+                throw CommandLaunch.Failure.microphoneChanged
+            }
             guard !progress.isCancelled, launch.isConnecting(id),
                   UIApplication.shared.isProtectedDataAvailable, account.signedIn,
                   !account.skydiveAccessDenied else { throw CancellationError() }
         } catch {
+            releasePendingInput()
             if !model.closing && (model.hasSession || model.connecting || model.discoveryActive) { await model.stop() }
             if error is CancellationError || error is CommandLaunch.Failure { throw error }
             if let issue = error as? DiscoveryIssue { throw StartFailure(issue.guidance) }
@@ -117,9 +162,12 @@ import UIKit
         progress.localizedAdditionalDescription = "正在连接 Skydive"
         progress.completedUnitCount = 2
         let meter = Task { await account.usage() }
-        live.start(model, account, meter:meter, tappedAt:tap, intentProgress:progress)
+        live.start(model, account, meter:meter, tappedAt:tap, intentProgress:progress, microphone:voice,
+                   preparedInput:pendingInput)
+        if live.active { pendingInput = nil }
         starting = false
         guard live.active else {
+            releasePendingInput()
             meter.cancel()
             if !model.closing { await model.stop() }
             throw StartFailure("后台未取得可用的手机画面，指令未发送。")
@@ -137,7 +185,7 @@ import UIKit
             }
             try await Task.sleep(for: .milliseconds(live.textReady ? 350 : 100))
         }
-        if !live.active && !live.message.isEmpty && !Task.isCancelled {
+        if !live.active && !live.endedNormally && !live.message.isEmpty && !Task.isCancelled {
             throw StartFailure(live.message)
         }
     }

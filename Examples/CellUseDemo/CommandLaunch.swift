@@ -5,6 +5,17 @@ import Observation
 enum ShortcutInput: String, CaseIterable {
     case text, voice
     static let key = "skytype.shortcutInput"
+    static let inPlaceKey = "skytype.inPlaceVoice.v1"
+    static let consentKey = "skytype.inPlaceConsent.v1"
+
+    static func inPlace(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: inPlaceKey) as? Bool ?? true
+    }
+
+    static func permitsBackgroundVoice(in defaults: UserDefaults = .standard) -> Bool {
+        saved(in: defaults) == .voice && inPlace(in: defaults) && defaults.bool(forKey: consentKey)
+    }
+
     static func saved(in defaults: UserDefaults = .standard) -> Self {
         defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .text
     }
@@ -18,6 +29,13 @@ enum ShortcutInput: String, CaseIterable {
         }
         return .ask
     }
+}
+
+/// A voice launch never invents a first message. A typed launch never
+/// inherits the microphone from either switch.
+enum ShortcutPayload: Sendable {
+    case text(String), voice
+    var microphone: Bool { if case .voice = self { return true }; return false }
 }
 
 /// Keeps at most one unsent request in memory. A prompt belongs to the

@@ -53,15 +53,35 @@ struct CommandBar: View {
 }
 
 struct CommandMode: View {
+    var showShortcut = false
     @AppStorage("skytype.mic") private var useMic = false
     @AppStorage("skytype.interval") private var minutes = 30
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
-        HStack(spacing: 12) {
+        VStack(spacing: 9) {
+            if showShortcut {
+                ShortcutInputSelector()
+                Divider()
+            }
+            manualControls
+        }
+        .padding(.horizontal, showShortcut ? 14 : 0).padding(.vertical, showShortcut ? 10 : 2)
+        .background(showShortcut ? Color.white.opacity(0.92) : .clear, in: RoundedRectangle(cornerRadius: 22))
+    }
+
+    private var manualControls: some View {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
             Toggle(isOn: $useMic) {
-                Label("麦克风", systemImage: useMic ? "mic.fill" : "mic.slash.fill")
+                Label("手动开麦", systemImage: useMic ? "mic.fill" : "mic.slash.fill")
                     .font(.subheadline.weight(.medium))
-            }.tint(.blue).fixedSize()
-            Spacer(minLength: 0)
+            }.tint(.blue).fixedSize(horizontal: !textSize.isAccessibilitySize, vertical: true)
+                .accessibilityLabel("点开始会话时开启麦克风")
+                .accessibilityIdentifier("skytype.manualMicrophone")
+            if !textSize.isAccessibilitySize { Spacer(minLength: 0) }
             Menu {
                 Picker("每次共享上限", selection: $minutes) {
                     ForEach([5, 15, 30, 60], id: \.self) { value in Text("\(value) 分钟").tag(value) }
@@ -70,7 +90,5 @@ struct CommandMode: View {
                 Label("\(minutes) 分钟", systemImage: "timer").font(.subheadline.weight(.medium)).foregroundStyle(.blue)
             }.accessibilityLabel("共享时长上限，\(minutes) 分钟")
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(.white.opacity(0.9), in: RoundedRectangle(cornerRadius: 18))
     }
 }

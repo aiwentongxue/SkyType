@@ -54,8 +54,18 @@ static OSStatus playback(void *context, AudioUnitRenderActionFlags *flags,
     return noErr;
 }
 
+- (BOOL)prepareCapture {
+    @synchronized (self) {
+        if (_unit || _delegate) return NO;
+        atomic_store(&_status,0);
+        return [self openUnit];
+    }
+}
+
 - (BOOL)startCapture {
-    [self stopCapture];
+    // The user-initiated recording intent may already have started RemoteIO.
+    // Keep that unit alive while binding the WebRTC delivery callbacks.
+    if (atomic_load(&_sharing)) [self stopCapture];
     // Frame counts span every resume and retry in this one call.
     atomic_store(&_signal,false);
     atomic_store(&_status,0);
@@ -71,13 +81,16 @@ static OSStatus playback(void *context, AudioUnitRenderActionFlags *flags,
     }];
     @synchronized (self) {
         if (_delegate != delegate) { atomic_store(&_status,kAudioUnitErr_Uninitialized); return NO; }
-        return [self openUnit:delegate];
+        _deliver = delegate.deliverRecordedData;
+        _play = delegate.getPlayoutData;
+        if (!_deliver || !_play) return NO;
+        if (!_unit && ![self openUnit]) return NO;
+        // Publish fully configured callbacks to both real-time threads.
+        atomic_store(&_sharing,true);
+        return YES;
     }
 }
-- (BOOL)openUnit:(id<RTCAudioDeviceDelegate>)delegate {
-    _deliver = delegate.deliverRecordedData;
-    _play = delegate.getPlayoutData;
-    if (!_deliver || !_play) return NO;
+- (BOOL)openUnit {
     AudioComponentDescription desc = {kAudioUnitType_Output,kAudioUnitSubType_RemoteIO,kAudioUnitManufacturer_Apple,0,0};
     AudioComponent component = AudioComponentFindNext(NULL,&desc);
     if (!component) return NO;
@@ -96,10 +109,7 @@ static OSStatus playback(void *context, AudioUnitRenderActionFlags *flags,
     if (!result && !inputOnly) result = AudioUnitSetProperty(_unit,kAudioUnitProperty_SetRenderCallback,kAudioUnitScope_Input,0,&out,sizeof(out));
     if (!result) result = AudioUnitSetProperty(_unit,kAudioUnitProperty_MaximumFramesPerSlice,kAudioUnitScope_Global,0,&maximum,sizeof(maximum));
     if (!result) result = AudioUnitInitialize(_unit);
-    if (!result) {
-        atomic_store(&_sharing,true);
-        result = AudioOutputUnitStart(_unit);
-    }
+    if (!result) result = AudioOutputUnitStart(_unit);
     if (result) { atomic_store(&_status,result); [self stopCapture]; }
     return result == noErr;
 }

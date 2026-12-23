@@ -1,26 +1,111 @@
 import SwiftUI
 
-struct ShortcutPreferenceSection: View {
+/// Only the persisted shortcut choice gets the check mark. The manual mic
+/// switch is independent and cancelling the consent prompt changes neither.
+struct ShortcutInputSelector: View {
     @AppStorage(ShortcutInput.key) private var input: ShortcutInput = .text
     @State private var confirmVoice = false
 
+    private func option(_ choice: ShortcutInput, _ label: String) -> some View {
+        let selected = input == choice
+        return Button {
+            guard !selected else { return }
+            if choice == .voice { confirmVoice = true }
+            else {
+                UserDefaults.standard.removeObject(forKey: ShortcutInput.consentKey)
+                input = .text
+            }
+        } label: {
+            HStack(spacing: 4) {
+                if selected {
+                    Image(systemName: "checkmark").font(.caption.bold()).accessibilityHidden(true)
+                }
+                Text(label).font(.subheadline.weight(.semibold))
+            }
+            .foregroundStyle(selected ? Color.white : Color.primary)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 34)
+            .background(selected ? Color(red: 0.1, green: 0.34, blue: 0.86) : .clear, in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("快捷指令，" + label)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("skytype.shortcutInput." + choice.rawValue)
+    }
+
+    private var options: some View {
+        HStack(spacing: 0) {
+            option(.text, "文字优先")
+            option(.voice, "语音优先")
+        }
+        .padding(.horizontal, 4)
+        .background(Color.secondary.opacity(0.1), in: Capsule())
+    }
+
+    private var title: some View {
+        Label("快捷指令", systemImage: "bolt.fill").font(.subheadline.weight(.semibold))
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                title.fixedSize()
+                Spacer(minLength: 0)
+                options.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                title
+                options
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("skytype.shortcutInput")
+        .alert("使用语音优先？", isPresented: $confirmVoice) {
+            Button("使用语音优先") { input = .voice }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("使用语音快捷指令时，SkyType 会开启麦克风，向 OpenAI 共享声音、屏幕和可见通知，并允许操作手机。手动开麦选项不受影响。")
+        }
+    }
+}
+
+struct ShortcutPreferenceSection: View {
+    @AppStorage(ShortcutInput.key) private var input: ShortcutInput = .text
+
+    #if !SKYTYPE_COMPAT
+    @AppStorage(ShortcutInput.inPlaceKey) private var inPlace = true
+    @AppStorage(ShortcutInput.consentKey) private var consent = false
+    #endif
+
     var body: some View {
         Section {
-            Picker("优先输入方式", selection: Binding(get: { input }, set: { choice in
-                if choice == .voice && input != .voice { confirmVoice = true }
-                else { input = choice }
-            })) {
-                Text("文字优先").tag(ShortcutInput.text)
-                Text("语音优先").tag(ShortcutInput.voice)
+            ShortcutInputSelector()
+            #if !SKYTYPE_COMPAT
+            if input == .voice {
+                Toggle("语音时留在当前 App", isOn: $inPlace)
+                    .onChange(of: inPlace) { _, enabled in
+                        if !enabled { consent = false }
+                    }
+                    .accessibilityIdentifier("skytype.inPlaceVoice")
             }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("skytype.shortcutInput")
+            #endif
         } header: {
             Text("快捷指令唤起方式")
         } footer: {
             VStack(alignment: .leading, spacing: 5) {
                 if input == .voice {
-                    Text("长按操作按钮会打开 SkyType 并开启麦克风，看到「正在聆听」后说出指令。已有语音会话时直接说话即可。")
+                    #if SKYTYPE_COMPAT
+                    Text("长按操作按钮会打开 SkyType 并开启麦克风。看到「正在聆听」后说出指令。")
+                    #else
+                    if inPlace {
+                        Text("在其他 App 长按操作按钮，首次需确认共享。请允许麦克风和实时活动，等灵动岛提示「正在聆听」后再说话。可在实时活动停止共享。")
+                        Text("缺少权限时会打开 SkyType。如系统无法在后台开麦，可关闭此项，改用前台启动。")
+                    } else {
+                        Text("长按操作按钮会先打开 SkyType，再启动语音会话。看到「正在聆听」后说出指令。")
+                    }
+                    #endif
                 } else {
                     #if SKYTYPE_COMPAT
                     Text("长按操作按钮输入文字。首次提交会打开 SkyType 连接本机，麦克风保持关闭。")
@@ -28,14 +113,8 @@ struct ShortcutPreferenceSection: View {
                     Text("长按操作按钮弹出键盘，提交后在当前 App 开始会话，麦克风保持关闭。取消输入不会开始共享。")
                     #endif
                 }
-                Text("已在进行的会话沿用原模式。预填指令和通知回复始终使用文字。")
+                Text("已有会话沿用原模式。预填指令和通知回复始终使用文字。")
             }.fixedSize(horizontal: false, vertical: true)
-        }
-        .alert("使用语音优先？", isPresented: $confirmVoice) {
-            Button("使用语音优先") { input = .voice }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("以后用快捷指令新建语音会话时，SkyType 会在前台使用麦克风，向 OpenAI 共享声音、屏幕和可见通知，并允许操作手机。首页的麦克风开关只用于手动启动。")
         }
     }
 }
@@ -53,7 +132,7 @@ struct ShortcutGuide: View {
                 Text("在「快捷指令」App 新建快捷指令，添加「给 Skydive 发指令」，将它添加到主屏幕。不要在前面加入「询问输入」，否则每次都会弹出输入框。")
             }
             Section("会话与隐私") {
-                Text("「启动 SkyType」会在前台按这里的偏好建立会话。想先输入指令，请选「给 Skydive 发指令」。")
+                Text("「启动 SkyType」会直接建立会话。想先输入指令，请选「给 Skydive 发指令」。语音优先时，两者都可以启动语音会话。")
                 Text("首次使用前请完成登录和手机控制设置。分享期间 OpenAI 可看到屏幕和可见通知。处理敏感内容前请先停止会话。")
                 Text("长按答复通知，选择「回复」即可继续输入。要切换正在共享的会话模式，请先停止，再重新唤起。")
             }

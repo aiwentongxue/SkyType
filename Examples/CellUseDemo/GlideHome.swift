@@ -31,13 +31,14 @@ struct GlideHome: View {
     @State private var live = SkyRuntime.shared.live
     @AppStorage("skytype.mic") private var useMic = false
     @AppStorage(ShortcutInput.key) private var shortcutMode: ShortcutInput = .text
-    private var sharingNotice: String { notice(microphone: useMic) }
-    private func notice(microphone: Bool) -> String {
+    private var sharingNotice: String { notice(microphone: useMic, manual: true) }
+    private func notice(microphone: Bool, manual: Bool = false) -> String {
+        let start = manual ? "点「开始会话」后" : "快捷指令启动后"
         let input = microphone ? "屏幕、通知和麦克风声音" : "屏幕和可见通知，麦克风保持关闭"
         #if SKYTYPE_COMPAT
-        return "兼容版通过本机 WebDriverAgent 操作手机。开始后，OpenAI 将收到" + input + "。"
+        return "兼容版通过本机 WebDriverAgent 操作手机。" + start + "，OpenAI 将收到" + input + "。"
         #else
-        return "开始后，OpenAI 将收到" + input + "。向其他 App 输入长文本或中文时可能替换剪贴板。"
+        return start + "，OpenAI 将收到" + input + "。向其他 App 输入长文本或中文时可能替换剪贴板。"
         #endif
     }
     #if SKYTYPE_COMPAT
@@ -186,7 +187,11 @@ struct GlideHome: View {
         if account.needsAccessDecision {
             return "请检查网络后重试。若选择继续，SkyType 会在开始会话时验证权限。"
         }
+        #if SKYTYPE_COMPAT
+        return canStart ? sharingNotice : "请先在 Mac 的 Xcode 中启动本机 WebDriverAgent。"
+        #else
         return canStart ? sharingNotice : "开启 Shadowrocket 后，设置屏幕共享和触控。"
+        #endif
     }
     private var showsReply: Bool {
         live.active && live.note != nil && live.issue == nil && !live.quietInput && !live.paused
@@ -579,7 +584,7 @@ struct GlideHome: View {
                     sessionControls
                 } else {
                     if account.signedIn && canStart && !account.busy && reconnect == nil && !SkyRuntime.shared.starting {
-                        CommandMode().padding(.bottom,14)
+                        CommandMode(showShortcut: true).padding(.bottom,14)
                     }
                     Button {
                         if SkyRuntime.shared.starting { SkyRuntime.shared.cancelStart() }
@@ -918,14 +923,14 @@ private struct SkydiveSettings: View {
     var body: some View {
         NavigationStack {
             Form {
+                ShortcutPreferenceSection()
                 if !live.active {
                     Section {
                         CommandMode()
-                    } header: { Text("会话设置") } footer: {
-                        Text("麦克风开关用于在首页手动开始的会话。共享时长上限对两种启动方式都有效。")
+                    } header: { Text("手动开始与时长") } footer: {
+                        Text("「手动开麦」只在点首页「开始会话」时生效。共享时长上限适用于所有会话。")
                     }
                 }
-                ShortcutPreferenceSection()
                 if live.streaming {
                     Section {
                         Label(live.micEnabled ? "正与 OpenAI 共享屏幕和麦克风" : "正与 OpenAI 共享屏幕 · 麦克风已关",systemImage:"dot.radiowaves.left.and.right")

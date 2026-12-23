@@ -39,7 +39,14 @@ def check(app, minimum, native):
     assert "ForegroundContinuable" in protocols
     assert shortcut["isAuthPolExplicit"]
     if native:
-        assert {"Cancellable", "LongRunning", "ProgressReporting"} <= protocols
+        for key in ("SendSkyText", "StartSkydiveIntent"):
+            action = actions[key]
+            assert not action["openAppWhenRun"] and action["isAuthPolExplicit"]
+            supported = {p.split(".")[-1] for p in action["systemProtocols"]}
+            assert {"AudioRecording", "Cancellable", "ForegroundContinuable", "LongRunning",
+                    "ProgressReporting"} <= supported
+        assert info["NSSupportsLiveActivities"] and "audio" in info["UIBackgroundModes"]
+        assert info["NSMicrophoneUsageDescription"].strip()
         assert shortcut["fullyQualifiedTypeName"] == "CellUseDemo.SendSkyText"
         assert "NSAppTransportSecurity" not in info
     else:

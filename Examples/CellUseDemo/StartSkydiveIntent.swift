@@ -1,6 +1,7 @@
 import AppIntents
 import Foundation
 import Observation
+import UIKit
 
 // Handoff survives a cold launch in memory only. Never start sharing later
 // from an old shortcut request or resume an explicitly paused session.
@@ -18,15 +19,36 @@ import Observation
 
 struct StartSkydiveIntent: AppIntent {
     static let title: LocalizedStringResource = "启动 SkyType"
-    static let description = IntentDescription("按快捷指令唤起偏好打开 SkyType，开始与 OpenAI 共享屏幕。")
+    static let description = IntentDescription("按快捷指令偏好启动会话并与 OpenAI 共享屏幕，语音模式也会共享麦克风。")
     #if SKYTYPE_COMPAT
     static var openAppWhenRun: Bool { true }
-    #endif
     @available(iOS 26, *)
     static var supportedModes: IntentModes { .foreground(.immediate) }
+    #else
+    static var supportedModes: IntentModes { .foreground(.dynamic) }
+    #endif
     static var authenticationPolicy: IntentAuthenticationPolicy { .requiresLocalDeviceAuthentication }
 
     @MainActor func perform() async throws -> some IntentResult {
+        #if !SKYTYPE_COMPAT
+        try Task.checkCancellation()
+        guard UIApplication.shared.isProtectedDataAvailable else { throw CommandLaunch.Failure.foreground }
+        if ShortcutInput.saved() == .voice {
+            let target = try CommandLaunch.shared.target(microphone: true)
+            if !target.startsSession { return .result() }
+            if try await startVoiceInPlace(target: target) { return .result() }
+            try await bringForward()
+            try Task.checkCancellation()
+            guard UIApplication.shared.isProtectedDataAvailable else { throw CommandLaunch.Failure.foreground }
+            try CommandLaunch.shared.requestVoice(target, preference: .saved())
+            return .result()
+        }
+        try await bringForward()
+        try Task.checkCancellation()
+        guard UIApplication.shared.isProtectedDataAvailable, ShortcutInput.saved() == .text else {
+            throw CommandLaunch.Failure.expired
+        }
+        #endif
         SkydiveLaunch.shared.request()
         return .result()
     }
