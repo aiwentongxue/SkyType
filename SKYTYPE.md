@@ -7,6 +7,22 @@
 - **iOS 27 及以上使用标准版。** 配对完成后独立运行，可复用小火箭。下文以标准版为例。首次使用前查看[小火箭详细设置和故障排查](Docs/shadowrocket-zh.md)。
 - **iOS 17、18、26 可尝试实验兼容版。** 需在 Mac 上用 Xcode 启动 WebDriverAgent 并保持运行，打开新会话会进入 SkyType。iOS 17、18 只能短时在后台处理文字任务。详细步骤和已知限制见[旧系统适配说明](Docs/ios-compat-zh.md)。
 
+## 自行签名安装
+
+1. 从 [SkyType 119 发布页](https://github.com/aiwentongxue/SkyType/releases/tag/v0.30.0-119) 下载 `SkyType-119-unsigned.ipa` 和 `SHA256SUMS`。这是 iOS 27 及以上的标准版，安装前需自行签名。将两份文件放在同一目录，在 Mac 终端进入该目录，运行 `shasum -a 256 -c SHA256SUMS`，确认显示 OK。
+2. 在本地签名工具中导入 IPA，选择自己的签名证书、私钥及覆盖目标设备和 App ID 的描述文件。请勿将私钥或密码上传到仓库或发给他人。
+3. 为 SkyType 单独保留一个 Bundle ID。包内默认值为 `dev.aiwentongxue.skytype`。如需改为自己的 ID，请在签名前同步修改主程序 Info.plist 中的下列字段。例如使用 `com.example.skytype` 时，保留各项后缀和星号。
+
+   | 字段 | 示例值 |
+   | --- | --- |
+   | CFBundleIdentifier | `com.example.skytype` |
+   | BGTaskSchedulerPermittedIdentifiers 第一项 | `com.example.skytype.probe.*` |
+   | CFBundleURLTypes 第一项的 CFBundleURLName | `com.example.skytype.reply` |
+
+   保留 URL Scheme `skytype-local`。如果另一个 App 已在使用描述文件指定的 ID，请换用独立的描述文件，避免覆盖。签名工具若无法同步修改这些字段，可改用下文的源码构建方式。
+4. 确保签名工具会签署内嵌的 WebRTC.framework，再签署主程序，并嵌入匹配的描述文件。按描述文件允许的权限签名。此包使用系统实时活动并复用现有 VPN，不含 VPN 和小组件扩展。
+5. 安装签好的 IPA，在 iPhone 上按提示开启开发者模式。首次使用按下文「第一次使用」完成配对和登录。升级请沿用同一团队和 Bundle ID。
+
 ## 选择快捷指令唤起方式
 
 在 SkyType 首页「开始会话」上方有两行设置。

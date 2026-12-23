@@ -2,11 +2,13 @@
 
 在 iPhone 上长按操作按钮，用中文指令让 Skydive 操作手机。在 SkyType 首页「快捷指令」一行直接切换「文字优先」或「语音优先」，蓝色对勾表示当前选择。原来的「给 Skydive 发指令」绑定可以继续使用。
 
-**当前版本为 0.30.0（119）。** 标准版需要 iOS 27 及以上。另有最低部署版本为 iOS 17 的[实验兼容版](Docs/ios-compat-zh.md)，需要 Mac 和 WebDriverAgent，尚未在旧版 iOS 真机上验证。仓库提供源码，安装需要自行构建和签名。SkyType 是独立的第三方客户端，需要有 Skydive 访问权限的 ChatGPT 账号。
+**当前版本为 0.30.0（119）。** 标准版需要 iOS 27 及以上。另有最低部署版本为 iOS 17 的[实验兼容版](Docs/ios-compat-zh.md)，需要 Mac 和 WebDriverAgent，尚未在旧版 iOS 真机上验证。标准版提供未签名 IPA，可用自己的开发者证书签名安装。SkyType 是独立的第三方客户端，需要有 Skydive 访问权限的 ChatGPT 账号。
+
+**[下载 SkyType 119 未签名 IPA](https://github.com/aiwentongxue/SkyType/releases/download/v0.30.0-119/SkyType-119-unsigned.ipa)** · [自行签名安装](SKYTYPE.md#自行签名安装) · [发布说明与校验值](https://github.com/aiwentongxue/SkyType/releases/tag/v0.30.0-119)
 
 ## 标准版快速上手
 
-1. 按[构建和签名说明](SKYTYPE.md#从源码构建)安装 SkyType。开启开发者模式，连接 Wi-Fi。按[小火箭设置指南](Docs/shadowrocket-zh.md)在 Shadowrocket 启用「包含路由 10.7.0.1/32」并连接。SkyType 复用现有路由，检测失败时不会自行切换 VPN。
+1. 按[签名步骤](SKYTYPE.md#自行签名安装)安装 IPA，或[从源码构建](SKYTYPE.md#从源码构建)。开启开发者模式，连接 Wi-Fi。按[小火箭设置指南](Docs/shadowrocket-zh.md)在 Shadowrocket 启用「包含路由 10.7.0.1/32」并连接。SkyType 复用现有路由，检测失败时不会自行切换 VPN。
 2. 首次打开 SkyType，登录 ChatGPT，按「设置手机控制」完成配对，允许本地网络、通知和实时活动。
 3. 在「设置 → 操作按钮 → 快捷指令」中选择「给 Skydive 发指令」。让「文字指令」参数留空。保持手机解锁，先用默认的「文字优先」测试。
 4. 打开计算器，长按操作按钮，输入「在当前计算器计算 37×24 并回复」。看到 888 后，长按新通知并选择「回复」，输入「再加 12 并回复」。结果应为 900。
