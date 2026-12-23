@@ -55,62 +55,94 @@ import UserNotifications
     }
 }
 
-struct SendSkyText: LongRunningIntent, CancellableIntent {
+// Keep the original intent name and parameter so existing Action Button
+// assignments keep working after an in-place upgrade.
+struct SendSkyText: AppIntent {
     static let title: LocalizedStringResource = "给 Skydive 发指令"
-    static let description = IntentDescription("输入文字给 Skydive。文字模式会直接在后台开始共享屏幕。需要麦克风时打开 SkyType。")
+    static let description = IntentDescription("按 SkyType 设置唤起文字输入或语音会话。预填文字始终按文字处理。")
     static var authenticationPolicy: IntentAuthenticationPolicy { .requiresLocalDeviceAuthentication }
+    @available(iOS 26, *)
     static var supportedModes: IntentModes { .foreground(.dynamic) }
-    @Parameter(title: "文字指令", description: "留空时会弹出输入框")
+    @Parameter(title: "文字指令", description: "留空时使用设置中选择的唤起方式")
     var instruction: String?
 
     @MainActor func perform() async throws -> some IntentResult {
+        try Task.checkCancellation()
+        guard UIApplication.shared.isProtectedDataAvailable else { throw CommandLaunch.Failure.foreground }
         let actions = CommandActions.shared
         let launch = CommandLaunch.shared
-        func mic() -> Bool { UserDefaults.standard.bool(forKey: "skytype.mic") }
-        let target = try launch.target(microphone: mic())
+        let preference = ShortcutInput.saved()
         let supplied = instruction.flatMap { $0.isEmpty ? nil : $0 }
+        let target = try launch.target(microphone: supplied == nil && preference == .voice)
+        let route = preference.route(newSession: target.startsSession, hasText: supplied != nil,
+                                     listening: actions.owner?.micEnabled == true && actions.owner?.streaming == true)
         let words: String
-        if let supplied {
-            words = try TypedCommand.validated(supplied)
-        } else {
-            let prompt: IntentDialog
+        switch route {
+        case .listening:
+            // The active microphone is already sending speech. Don't relaunch
+            // the app or present a keyboard over the current task.
+            return .result()
+        case .startVoice:
+            try await bringForward()
+            try Task.checkCancellation()
+            guard UIApplication.shared.isProtectedDataAvailable else { throw CommandLaunch.Failure.foreground }
+            try launch.requestVoice(target, preference: .saved())
+            return .result()
+        case .supplied:
+            words = try TypedCommand.validated(supplied ?? "")
             if target.startsSession {
-                prompt = target.microphone
-                    ? "输入指令。提交后向 OpenAI 共享屏幕和麦克风。"
-                    : "输入指令。提交后在后台向 OpenAI 共享屏幕及可见通知，麦克风关闭。"
-            } else {
-                prompt = "输入给 Skydive 的指令"
+                let consent: IntentDialog = "向 OpenAI 共享屏幕和可见通知并发送预设指令？麦克风将保持关闭。"
+                if #available(iOS 18, *) {
+                    try await requestConfirmation(dialog: consent)
+                } else {
+                    guard try await $instruction.requestConfirmation(for: words, dialog: consent) else { throw CancellationError() }
+                }
             }
+        case .ask:
+            let prompt: IntentDialog = target.startsSession
+                ? "输入指令。提交后向 OpenAI 共享屏幕和可见通知，麦克风关闭。"
+                : "输入给 Skydive 的指令"
             words = try TypedCommand.validated(try await $instruction.requestValue(prompt))
         }
         try Task.checkCancellation()
-        try launch.validate(target, microphone: mic())
+        try launch.validate(target, microphone: false)
         if target.startsSession {
-            // A prefilled automation never went through the interactive disclosure.
-            if supplied != nil {
-                let notice: IntentDialog = target.microphone
-                    ? "开始向 OpenAI 共享屏幕和麦克风，并发送预设指令？"
-                    : "开始向 OpenAI 共享屏幕，并发送预设指令？"
-                try await requestConfirmation(dialog: notice)
-            }
-            if !target.microphone && UIApplication.shared.applicationState != .active {
+            guard supplied != nil || ShortcutInput.saved() == preference else { throw CommandLaunch.Failure.microphoneChanged }
+            #if !SKYTYPE_COMPAT
+            if UIApplication.shared.applicationState != .active {
                 try await runInBackground(words: words, target: target)
                 return .result()
             }
-            if systemContext.currentMode != .foreground && UIApplication.shared.applicationState != .active {
-                guard systemContext.currentMode.canContinueInForeground else { throw CommandLaunch.Failure.foreground }
-                try await continueInForeground("打开 SkyType，连接后执行指令。", alwaysConfirm: false)
-            }
+            #endif
+            try await bringForward()
         }
         try Task.checkCancellation()
         guard UIApplication.shared.isProtectedDataAvailable else { throw CommandLaunch.Failure.foreground }
         let ready = actions.owner?.textReady == true ? actions.session : nil
-        try launch.submit(words, target: target, microphone: mic(), readySession: ready) { text, token in
+        try launch.submit(words, target: target, microphone: false, readySession: ready) { text, token in
             try actions.send(text, to: token)
         }
         return .result()
     }
 
+    @MainActor private func bringForward() async throws {
+        guard UIApplication.shared.applicationState != .active else { return }
+        if #available(iOS 26, *) {
+            guard systemContext.currentMode != .foreground else { return }
+            guard systemContext.currentMode.canContinueInForeground else { throw CommandLaunch.Failure.foreground }
+            try await continueInForeground("打开 SkyType 并开始会话。", alwaysConfirm: false)
+        } else {
+            #if SKYTYPE_COMPAT
+            try await requestToContinueInForeground("打开 SkyType 并开始会话。")
+            #endif
+        }
+    }
+}
+
+#if SKYTYPE_COMPAT
+extension SendSkyText: ForegroundContinuableIntent {}
+#else
+extension SendSkyText: LongRunningIntent, CancellableIntent {
     private nonisolated func runInBackground(words: String, target: CommandLaunch.Target) async throws {
         let job = UUID()
         try await performBackgroundTask { @Sendable in
@@ -120,3 +152,4 @@ struct SendSkyText: LongRunningIntent, CancellableIntent {
         }
     }
 }
+#endif

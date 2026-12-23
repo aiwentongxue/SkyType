@@ -73,7 +73,7 @@ struct ReplyHistory: View {
     var body: some View {
         NavigationStack(path:$inbox.path) {
             List {
-                if inbox.storageError { Text("Couldn’t access saved replies. Unlock this iPhone and try again.") }
+                if inbox.storageError { Text("无法读取已保存的回复。请解锁 iPhone 后重试。") }
                 ForEach(inbox.items) { item in
                     NavigationLink(value:item.id) {
                         VStack(alignment:.leading,spacing:6) {
@@ -84,25 +84,25 @@ struct ReplyHistory: View {
                     }
                 }.onDelete(perform:inbox.remove)
                 if !inbox.items.isEmpty {
-                    Section {} footer: { Text("The latest 30 replies stay on this iPhone until you delete them or sign out.") }
+                    Section {} footer: { Text("最近 30 条回复会保留在本机，直到你删除记录或退出登录。") }
                 }
             }
             .overlay {
                 if inbox.items.isEmpty && !inbox.storageError {
-                    ContentUnavailableView("No replies yet",systemImage:"bubble.left.and.text.bubble.right",
-                        description:Text("Ask SkyType a question during a session. Your answers will appear here."))
+                    ContentUnavailableView("暂无回复",systemImage:"bubble.left.and.text.bubble.right",
+                        description:Text("在会话中向 Skydive 提问，回复会显示在这里。"))
                 }
             }
-            .navigationTitle("Replies")
+            .navigationTitle("回复记录")
             .toolbar {
                 if !inbox.items.isEmpty {
                     ToolbarItem(placement:.topBarLeading) {
-                        Button("Delete all",systemImage:"trash",role:.destructive) { confirmClear = true }
+                        Button("全部删除",systemImage:"trash",role:.destructive) { confirmClear = true }
                     }
                 }
             }
-            .confirmationDialog("Delete all replies?",isPresented:$confirmClear,titleVisibility:.visible) {
-                Button("Delete all replies",role:.destructive) { inbox.clear() }
+            .confirmationDialog("删除所有回复？",isPresented:$confirmClear,titleVisibility:.visible) {
+                Button("删除全部回复",role:.destructive) { inbox.clear() }
             }
             .navigationDestination(for:UUID.self) { id in
                 if let item = inbox.items.first(where:{ $0.id == id }) {
@@ -111,31 +111,31 @@ struct ReplyHistory: View {
                             Text(item.date,format:.dateTime.month().day().hour().minute()).font(.subheadline).foregroundStyle(.secondary)
                             Text(verbatim:item.note.text).textSelection(.enabled).privacySensitive().lineSpacing(4)
                             HStack(spacing:18) {
-                                Button("Copy",systemImage:"doc.on.doc") {
+                                Button("复制",systemImage:"doc.on.doc") {
                                     UIPasteboard.general.setItems([["public.utf8-plain-text":item.note.text]],options:[.localOnly:true])
                                 }
                                 ShareLink(item:item.note.text)
                             }.buttonStyle(.bordered)
                         }.frame(maxWidth:.infinity,alignment:.leading).padding(22)
-                    }.navigationTitle("Reply").navigationBarTitleDisplayMode(.inline)
+                    }.navigationTitle("回复").navigationBarTitleDisplayMode(.inline)
                     .onAppear {
                         if inbox.items.first?.id == id && live.unreadUpdate == item.note {
                             live.markUpdateRead()
                         }
                     }
                 } else {
-                    ContentUnavailableView("Reply unavailable",systemImage:"bubble.left")
+                    ContentUnavailableView("无法查看回复",systemImage:"bubble.left")
                 }
             }
         }
         .safeAreaInset(edge:.bottom) {
             HStack {
                 if live.active {
-                    if live.streaming { Button("Pause sharing") { live.pause() } }
-                    Button("Stop session",role:.destructive) { live.stop() }
+                    if live.streaming { Button("暂停共享") { live.pause() } }
+                    Button("停止会话",role:.destructive) { live.stop() }
                 }
                 Spacer()
-                Button("Done") { inbox.presented = false }.bold()
+                Button("完成") { inbox.presented = false }.bold()
             }.padding().background(.bar)
         }
     }

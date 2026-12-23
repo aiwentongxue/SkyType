@@ -364,13 +364,13 @@ final class AvailabilityStub: URLProtocol, @unchecked Sendable {
 
         let errorResponse = #"{"error":{"message":"Forbidden"}}"#
         let failures: [(Int, String, String)] = [
-            (403, errorResponse, "ChatGPT declined this session (HTTP 403)."),
-            (403, #"{"detail":"Forbidden"}"#, "ChatGPT declined this session (HTTP 403)."),
-            (403, "<html>Forbidden</html>", "ChatGPT couldn’t verify this connection (HTTP 403)."),
-            (401, errorResponse, "SkyType couldn’t verify your ChatGPT sign-in."),
-            (429, errorResponse, "SkyType is limiting session starts."),
-            (503, errorResponse, "SkyType couldn’t start the session (HTTP 503)."),
-            (200, "invalid JSON", "SkyType couldn’t start the session (HTTP 200)."),
+            (403, errorResponse, "ChatGPT 拒绝了本次会话（HTTP 403）。"),
+            (403, #"{"detail":"Forbidden"}"#, "ChatGPT 拒绝了本次会话（HTTP 403）。"),
+            (403, "<html>Forbidden</html>", "ChatGPT 无法验证此连接（HTTP 403）。"),
+            (401, errorResponse, "无法验证 ChatGPT 登录状态。"),
+            (429, errorResponse, "启动会话次数已达限制，请稍后重试。"),
+            (503, errorResponse, "无法启动会话（HTTP 503）。"),
+            (200, "invalid JSON", "无法启动会话（HTTP 200）。"),
         ]
         for (status, body, message) in failures {
             do {

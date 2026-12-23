@@ -1,10 +1,23 @@
 @preconcurrency import BackgroundTasks
 import Foundation
+#if SKYTYPE_COMPAT
+import UIKit
+#endif
 
 /// A finite, user-started interval of actual screen delivery. iOS owns the
 /// progress Live Activity and its cancel button, even without a widget profile.
 @MainActor final class SessionProgress {
+    #if SKYTYPE_COMPAT
+    private var background: UIBackgroundTaskIdentifier = .invalid
+    private var continued: AnyObject?
+    @available(iOS 26, *)
+    private var work: BGContinuedProcessingTask? {
+        get { continued as? BGContinuedProcessingTask }
+        set { continued = newValue }
+    }
+    #else
     private var work: BGContinuedProcessingTask?
+    #endif
     private var shortcut: Progress?
     private var identifier: String?
     private var began: ContinuousClock.Instant?
@@ -42,6 +55,23 @@ import Foundation
             intentProgress.completedUnitCount = 3
             return
         }
+        #if SKYTYPE_COMPAT
+        // Prior to iOS 26 the system only grants a short period to finish
+        // text work after leaving the app. Never turn on audio for that.
+        guard #available(iOS 26, *) else {
+            if !voice {
+                background = UIApplication.shared.beginBackgroundTask(withName: "SkyType") { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self, self.identifier == id else { return }
+                        self.finish(success: false)
+                        stopped()
+                    }
+                }
+                unavailable()
+            }
+            return
+        }
+        #endif
         let registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: .main) { [weak self] job in
             MainActor.assumeIsolated {
                 guard let self, self.identifier == job.identifier, let task = job as? BGContinuedProcessingTask else {
@@ -66,7 +96,11 @@ import Foundation
         request.strategy = .fail
         Task { [weak self] in
             do {
-                try await BGTaskScheduler.shared.submitTaskRequest(request)
+                if #available(iOS 27, *) {
+                    try await BGTaskScheduler.shared.submitTaskRequest(request)
+                } else {
+                    try BGTaskScheduler.shared.submit(request)
+                }
                 guard self?.identifier == id else {
                     BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: id)
                     return
@@ -84,7 +118,7 @@ import Foundation
         guard second > lastSecond else { return }
         lastSecond = second
         let units = Int64(min(second,seconds-1))
-        work?.progress.completedUnitCount = units
+        if #available(iOS 26, *) { work?.progress.completedUnitCount = units }
         shortcut?.completedUnitCount = units + 3
     }
 
@@ -93,7 +127,7 @@ import Foundation
         guard !next.isEmpty, next != subtitle else { return }
         subtitle = next
         shortcut?.localizedAdditionalDescription = next
-        work?.updateTitle(title, subtitle: next)
+        if #available(iOS 26, *) { work?.updateTitle(title, subtitle: next) }
     }
 
     func finish(success: Bool) {
@@ -107,6 +141,13 @@ import Foundation
             shortcut.localizedAdditionalDescription = "屏幕共享已结束"
             return
         }
+        #if SKYTYPE_COMPAT
+        if background != .invalid {
+            UIApplication.shared.endBackgroundTask(background)
+            background = .invalid
+        }
+        guard #available(iOS 26, *) else { return }
+        #endif
         if let work {
             self.work = nil
             work.expirationHandler = nil

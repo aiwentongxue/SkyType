@@ -1,4 +1,3 @@
-import PhoneProbeCore
 import SwiftUI
 import UIKit
 
@@ -6,7 +5,9 @@ import UIKit
 struct PhoneProbeApp: App {
     init() {
         SessionActivity.clearPreviousSessions()
+        #if !SKYTYPE_COMPAT
         ContinuedWork.shared.prepareConfiguration()
+        #endif
         CommandActions.shared.install()
         SkydiveShortcuts.updateAppShortcutParameters()
     }

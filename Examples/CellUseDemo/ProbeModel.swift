@@ -92,8 +92,8 @@ final class ProbeModel {
 
     var vpnRecoveryHint: String {
         possibleVPNConflict
-            ? "ChatGPT stopped responding after SkyType connected. Try another network, or disconnect SkyType and reconnect your usual VPN in its app."
-            : "Couldn’t reach ChatGPT. Check your network. If you need another VPN, disconnect SkyType and reconnect your VPN in its app."
+            ? "本机连接后 ChatGPT 无响应。请检查原代理节点或更换网络，再重新连接。"
+            : "无法连接 ChatGPT。请检查网络与原代理节点，必要时在小火箭中重连。"
     }
 
     func clearVPNWarning() {
@@ -116,7 +116,7 @@ final class ProbeModel {
     }
     private(set) var evidence = ProbeEvidence()
     private(set) var devices: [DeviceSummary] = []
-    private(set) var message = "Preparing the native runtime…"
+    private(set) var message = "正在准备本机控制服务…"
     private(set) var pairingAttempt: PairingAttempt?
     private(set) var needsPairingSaveRecovery = false
     private(set) var pairingSummary: String?
@@ -144,7 +144,7 @@ final class ProbeModel {
     private(set) var targetGeometryStatus: ProbeTargetGeometry.Status?
     private(set) var lastFailure: DeviceHubError?
     private(set) var discoveryActive = false
-    private(set) var discoveryMessage = "Discovery has not started."
+    private(set) var discoveryMessage = "尚未开始查找设备。"
     private(set) var discoveryStarts = 0
     private(set) var discoverySnapshots = 0
     private(set) var discoveryEndReason: AvailabilityObserver<[DeviceSummary]>.EndReason?
@@ -228,21 +228,21 @@ final class ProbeModel {
     var agentHint: String {
         if let agentRun {
             if agentRun.demo != "calculator" {
-                return agentRun.active ? (agentRun.demo == "swipe" ? "Armed. Open the main Settings list in portrait now. Leave it untouched for 20 seconds." : "Armed. Open a blank Notes draft with its cursor active and English (US) keyboard. Leave it untouched for 20 seconds.") : "Inspect the control result below. Reconnect for the other test."
+                return agentRun.active ? (agentRun.demo == "swipe" ? "已就绪。请打开竖屏的系统设置首页，20 秒内不要触碰手机。" : "已就绪。请打开空白备忘录，调出英文（美国）键盘并保持光标可见，20 秒内不要触碰手机。") : "请查看下方控制结果。测试其他功能前请重新连接。"
             }
-            return agentRun.active ? (extendedRun ? "Armed. Open Calculator at 0 now and leave it untouched for 110 seconds. The first decision waits until 60 seconds." : "Armed. Open Calculator at 0 now and leave it untouched for 25 seconds.") : "Inspect the runner result below. Reconnect for a new run."
+            return agentRun.active ? (extendedRun ? "已就绪。请打开显示 0 的计算器，110 秒内不要触碰。首次操作将在 60 秒后进行。" : "已就绪。请打开显示 0 的计算器，25 秒内不要触碰。") : "请查看下方执行结果。重新连接后可以开始新任务。"
         }
-        if selectedPoint == nil { return "Capture Calculator at 0 and select the 7 key first." }
+        if selectedPoint == nil { return "请先截取显示 0 的计算器画面，再选择数字 7。" }
         if extendedRun && (!continuedWork.running || ProcessInfo.processInfo.systemUptime - runStartedAt > 25) {
-            return "Start a fresh Extended run, then arm within 25 seconds."
+            return "请重新启动延长测试，并在 25 秒内启用。"
         }
-        if !hasSession || evidence.ended { return "Target saved. Connect again, then arm the agent demo." }
-        if !inputReady { return "Waiting for input readiness." }
-        return "Ready for the agent demo: tap, wait, tap, finish. Open Calculator at 0 after arming."
+        if !hasSession || evidence.ended { return "目标已保存。请重新连接后启用演示。" }
+        if !inputReady { return "正在等待输入就绪。" }
+        return "演示就绪。启用后请打开显示 0 的计算器，将依次执行点击、等待、点击、结束。"
     }
     func armAgentDemo() {
         guard canArmAgentDemo, let session, let point = selectedPoint else { message = agentHint; return }
-        if extendedRun && !continuedWork.requireAgentRun() { message = "Extended work is no longer running. Start a new run."; return }
+        if extendedRun && !continuedWork.requireAgentRun() { message = "延长任务已结束。请开启新的任务。"; return }
         let agent = ScriptedPhoneAgent(actions: [.tap(x: point.x, y: point.y), .wait(seconds: 1),
                                                 .tap(x: point.x, y: point.y), .finish])
         armRuntime(session: session, agent: agent, provider: "ScriptedPhoneAgent.tapWaitTapFinish", demo: "calculator")
@@ -265,8 +265,8 @@ final class ProbeModel {
         } else if let action = GlideCommand.local(goal) {
             agent = ScriptedPhoneAgent(actions: [action, .finish])
         } else { return }
-        armRuntime(session: session, agent: agent, provider: key == nil ? "Local" : "OpenAI", demo: "Glide")
-        message = "Switch to your target app now. Return to SkyType to cancel."
+        armRuntime(session: session, agent: agent, provider: key == nil ? "本机" : "OpenAI", demo: "Glide")
+        message = "请现在切换到目标 App。返回 SkyType 可取消任务。"
         glideStatus = ""
     }
     private func setGlideStatus(_ text: String) { glideStatus = text }
@@ -287,13 +287,13 @@ final class ProbeModel {
                     let completed = result.status == .completed
                     self.continuedWork.updateAgentProgress(resolvedDecisions: result.observations.filter { $0.resolvedSeconds != nil }.count, completed: completed)
                     if completed && !self.continuedWork.agentWorkComplete {
-                        self.message = "Agent actions completed. Finishing the remaining capture evidence."
+                        self.message = "已完成操作，正在收集剩余的画面数据。"
                         return
                     }
                     self.continuedWork.finish(success: completed)
                 }
                 await self.closeSession(generation: generation)
-                self.message = "Agent runner ended. Inspect the result and View report."
+                self.message = "任务已结束，请检查结果和报告。"
             }
         }
         message = agentHint
@@ -301,27 +301,27 @@ final class ProbeModel {
 
     var canArmSequence: Bool { !extendedRun && canArmSelectedTap }
     var sequenceHint: String {
-        if selectedPoint == nil { return "Capture Calculator at 0, then select the center of 7 in its image." }
-        if sequenceGate.active { return "Armed. Open Calculator at 0 now and leave it untouched for 15 seconds." }
-        if sequenceGate.stage == .complete { return "Inspect both result images and confirm whether you observed 0, then 7, then 77." }
-        if sequenceGate.stage == .stopped { return "Sequence stopped: \(sequenceGate.stopReason ?? "unknown"). Reconnect to try again." }
-        if extendedRun { return "This quick test uses normal Connect. Stop, retry discovery, then Connect." }
-        if !hasSession || evidence.ended { return "Target saved. Reconnect with normal Connect, then arm two taps." }
-        if !inputReady { return "Waiting for input readiness." }
-        return "Arm two taps, then open Calculator at 0 for 15 seconds. Screenshots are captured between taps; their contents do not gate the next action."
+        if selectedPoint == nil { return "请先截取显示 0 的计算器画面，再选择数字 7 的中心。" }
+        if sequenceGate.active { return "已就绪。请打开显示 0 的计算器，15 秒内不要触碰。" }
+        if sequenceGate.stage == .complete { return "请检查两张结果截图，确认是否依次看到 0、7、77。" }
+        if sequenceGate.stage == .stopped { return "操作序列已停止（\(sequenceGate.stopReason ?? "未知")）。请重新连接后重试。" }
+        if extendedRun { return "快速测试需要普通连接。请停止当前连接，重新查找设备并连接。" }
+        if !hasSession || evidence.ended { return "目标已保存。请使用普通连接，然后启用两次点击。" }
+        if !inputReady { return "正在等待输入就绪。" }
+        return "启用两次点击，再打开显示 0 的计算器并保持 15 秒。两次点击之间会截图，图片内容不会影响下一次点击。"
     }
 
     var selectedTapHint: String {
-        if sequenceGate.active || sequenceGate.attemptedActions > 0 { return "The two-step test owns input for this run. Inspect its results below." }
-        if selectedSignature == nil { return "Capture Calculator at 0, then use Select 7 in this image below." }
-        if selectedGate.attempted { return "This run already attempted its one tap. Inspect the after-image or start a new run." }
-        if selectedGate.armed { return extendedRun ? "Armed. Open Calculator at 0 now; leave it untouched for 90 seconds." : "Armed. Open Calculator at 0 for 15 seconds." }
-        if !hasSession || evidence.ended { return "Target saved. Start an Extended run for the 60-second test." }
+        if sequenceGate.active || sequenceGate.attemptedActions > 0 { return "本次测试正在执行两步输入，请查看下方结果。" }
+        if selectedSignature == nil { return "截取显示 0 的计算器画面，再点「选择数字 7」。" }
+        if selectedGate.attempted { return "本次测试已尝试点击。请检查操作后的画面或开始新测试。" }
+        if selectedGate.armed { return extendedRun ? "已就绪。请打开显示 0 的计算器，90 秒内不要触碰。" : "已就绪。请打开显示 0 的计算器并停留 15 秒。" }
+        if !hasSession || evidence.ended { return "目标已保存。请启动延长任务进行 60 秒测试。" }
         if extendedRun && ProcessInfo.processInfo.systemUptime - runStartedAt > 25 {
-            return "Too late to arm within this run's two-minute limit. Stop, retry discovery, then start Extended run again."
+            return "已来不及在两分钟内启动测试。请停止，重新查找设备并启动延长任务。"
         }
-        if !inputReady { return "Waiting for the input channel to become ready." }
-        return extendedRun ? "Arm now, then open Calculator at 0 for 90 seconds. The tap waits at least 60 continuous background seconds." : "Target saved. Choose Extended run above for the delayed test, or arm here for a short test."
+        if !inputReady { return "等待输入通道就绪。" }
+        return extendedRun ? "现在启用，再打开显示 0 的计算器并保持 90 秒。需在后台持续运行至少 60 秒后才会点击。" : "目标已保存。可选择延长任务测试延迟，或在此启用短时测试。"
     }
     var canArmSelectedTap: Bool {
         agentRun == nil && hasSession && inputReady && !evidence.ended && !backgrounded && selectedSignature != nil && !selectedGate.attempted && !selectedGate.armed && sequenceGate.stage == .idle &&
@@ -331,7 +331,7 @@ final class ProbeModel {
     var routeMode: ConnectionRoute.Mode = .skyPhone
     var vpnPeer = "10.7.0.1"
     private(set) var routeSnapshot = RouteDiagnostics.Snapshot(mode: .skyPhone)
-    private(set) var routeMessage = "Enable LocalDevVPN, then keep Wi-Fi on for discovery."
+    private(set) var routeMessage = "请启用本机 VPN 并保持 Wi-Fi 开启，以便发现设备。"
     private(set) var applyingRoute = false
 
     struct TransportEvent: Encodable {
@@ -474,7 +474,7 @@ final class ProbeModel {
             stage = "读取配对记录"
             devices = try await client!.pairedDevices()
             initialized = true
-            message = "Keep LocalDevVPN enabled. Your saved pairing will be verified through the selected route."
+            message = "保持本机 VPN 开启。系统将通过所选路由验证已保存的配对。"
             await refreshRouteDiagnostics()
             startDiscovery()
         } catch {
@@ -485,7 +485,7 @@ final class ProbeModel {
     func applyRoute() async {
         guard !pairing, !connecting, !closing, !hasSession, !applyingRoute else { return }
         guard (try? ConnectionRoute(mode: routeMode, peer: vpnPeer)) != nil else {
-            routeMessage = "Enter the private IPv4 Device IP from LocalDevVPN, optionally ending in /32."
+            routeMessage = "请填写本机 VPN 设备的私有 IPv4 地址，可带 /32 后缀。"
             return
         }
         applyingRoute = true
@@ -509,16 +509,16 @@ final class ProbeModel {
         guard self.routeDiagnostics === routeDiagnostics else { return }
         routeSnapshot = snapshot
         if snapshot.verificationSuccesses > 0 {
-            routeMessage = "Pair verification succeeded through this route. Connect to test the next stage."
+            routeMessage = "此路由已通过配对验证。请连接以继续测试。"
         } else if let event = snapshot.events.last, event.outcome == "failed" {
-            routeMessage = "Verification failed: \(event.code ?? "unknown") at \(event.stage ?? "unknown")."
+            routeMessage = "验证失败（\(event.code ?? "未知")），阶段为 \(event.stage ?? "未知")。"
         } else {
             switch snapshot.path {
-            case .direct: routeMessage = "Direct Wi-Fi route selected for comparison."
-            case .tunnel: routeMessage = "VPN route detected. Waiting for pair verification…"
-            case .localAddress: routeMessage = "That is an interface address. Use LocalDevVPN’s Device IP, not Tunnel IP."
-            case .otherInterface: routeMessage = "Traffic is not using the VPN. Enable LocalDevVPN and check Device IP."
-            case .unavailable: routeMessage = "Waiting for discovery. Keep Wi-Fi and LocalDevVPN enabled."
+            case .direct: routeMessage = "已选择直连 Wi-Fi 作为对照。"
+            case .tunnel: routeMessage = "已检测到 VPN 路由，等待配对验证…"
+            case .localAddress: routeMessage = "这是接口地址。请使用设备 IP，避免输入隧道 IP。"
+            case .otherInterface: routeMessage = "流量未经过 VPN。请启用本机 VPN 并检查设备 IP。"
+            case .unavailable: routeMessage = "正在等待发现设备。请保持 Wi-Fi 和 VPN 开启。"
             }
         }
     }
@@ -543,8 +543,8 @@ final class ProbeModel {
     private func recordPairing(detail: PairSetupFailure? = nil) {
         guard let attempt = pairingAttempt else { return }
         let reason = attempt.failure.map { ", " + $0.rawValue } ?? ""
-        pairingSummary = "Pairing: \(attempt.phase.rawValue)\(reason), \(attempt.elapsed())s" +
-            (backgrounded ? " (background)" : " (foreground)")
+        pairingSummary = "配对阶段 \(attempt.phase.rawValue)\(reason)，用时 \(attempt.elapsed()) 秒" +
+            (backgrounded ? "（后台）" : "（前台）")
         if let detail {
             pairingSummary? += " [\(detail.stage.rawValue), \(detail.reason.rawValue)]"
         }
@@ -553,8 +553,8 @@ final class ProbeModel {
         let budget = backgrounded && remaining.isFinite && remaining >= 0 && remaining < 86400
             ? Int(remaining) : nil
         if attempt.failure != nil, let elapsed {
-            pairingSummary? += " [background \(elapsed)s"
-            if let budget { pairingSummary? += ", \(budget)s remaining" }
+            pairingSummary? += " [后台 \(elapsed) 秒"
+            if let budget { pairingSummary? += "，剩余 \(budget) 秒" }
             pairingSummary? += "]"
         }
         SkyPhoneAnalytics.trackPairing(attempt, backgrounded: backgrounded, detail: detail,
@@ -592,7 +592,7 @@ final class ProbeModel {
         advertising = false
         pairing = true
         evidence.stage(.pairing, generation: evidence.generation)
-        message = "Open this iPhone’s Settings → Privacy & Security → Developer Mode and select \(pairingHostName)."
+        message = "打开这台 iPhone 的「设置 → 隐私与安全性 → 开发者模式」，选择 \(pairingHostName)。"
         let generation = evidence.generation
         if !discoveryOnly {
             pairingWork.start(journey: journey, granted: { [weak self] in
@@ -626,7 +626,7 @@ final class ProbeModel {
                     case .advertising:
                         advertising = true
                         journey?.record(.step(.advertising))
-                        message = "Pairing is discoverable. Open Developer Mode in Settings on this iPhone."
+                        message = "已可发现配对服务，请打开这台 iPhone 的「开发者模式」。"
                         if !discoveryOnly {
                             pairingAdvanced(.awaitingApproval)
                             journey?.record(.step(.approval))
@@ -637,7 +637,7 @@ final class ProbeModel {
                         throw DeviceHubError.pairingRejected
                     case .saving:
                         pairingAdvanced(.saving)
-                        message = "Saving the pairing in this app’s Keychain…"
+                        message = "正在将配对记录保存到钥匙串…"
                         journey?.record(.step(.saving))
                     case .paired(let device):
                         pairedNow = true
@@ -649,7 +649,7 @@ final class ProbeModel {
                         if !devices.contains(where: { $0.id == device.id }) {
                             devices.append(device)
                         }
-                        message = "Pairing saved. Return here and connect to this iPhone."
+                        message = "配对已保存，请返回并连接这台 iPhone。"
                     }
                 }
             } catch {
@@ -686,13 +686,13 @@ final class ProbeModel {
         discoveryActive = true
         discoveryStarts += 1
         discoveryEndReason = nil
-        discoveryMessage = "Searching for paired devices…"
+        discoveryMessage = "正在查找已配对的设备…"
         availability.start(source: { client.availability() }, onValue: { [weak self] snapshot in
             guard let self else { return }
             self.devices = snapshot
             self.discoverySnapshots += 1
             self.discoveryMessage = snapshot.contains(where: { $0.reachability == .reachable })
-                ? "A paired device is reachable." : "Searching for paired devices…"
+                ? "已发现可连接的配对设备。" : "正在查找已配对的设备…"
         }, onEnd: { [weak self] reason in
             guard let self else { return }
             self.discoveryActive = false
@@ -703,8 +703,8 @@ final class ProbeModel {
                 return copy
             }
             self.discoveryMessage = reason == .cancelled
-                ? "Discovery cancelled. Tap Retry discovery to start it again."
-                : "Discovery ended. Tap View report for transport details, or Retry discovery."
+                ? "已取消查找。点「重试」可重新开始。"
+                : "查找已结束，请查看连接报告或重试。"
             Task { [weak self] in await self?.refreshDiagnostics() }
         })
     }
@@ -729,7 +729,7 @@ final class ProbeModel {
         guard canStart, let client else { return }
         guard discoveryActive,
               devices.contains(where: { $0.id == device.id && $0.reachability == .reachable }) else {
-            message = "Waiting for device discovery. The pairing is saved, but no reachable connection has been found yet."
+            message = "正在等待发现设备。配对已保存，尚未找到可用连接。"
             return
         }
         newRun()
@@ -739,7 +739,7 @@ final class ProbeModel {
         connecting = true
         let generation = evidence.generation
         evidence.stage(.locating, generation: generation)
-        message = "Connecting to the selected paired device…"
+        message = "正在连接所选配对设备…"
         connectTask = Task { [weak self] in
             guard let self else { return }
             do {
@@ -812,7 +812,7 @@ final class ProbeModel {
                             (self.selectedTap.commandBackgroundSeconds ?? 0) >= 60)) {
                             self.continuedWork.finish(success: true)
                             await self.closeSession(generation: generation)
-                            self.message = "Extended job completed. Inspect any after-image and View report; completion still requires your confirmation of the Calculator result."
+                            self.message = "延长任务已完成，请检查结果图片和报告，确认计算器显示的结果。"
                             return
                         }
                     }
@@ -835,46 +835,46 @@ final class ProbeModel {
         targetGeometryStatus = geometry.status
         targetVisibleAtLastAttempt = geometry.status == .valid
         guard !backgrounded else {
-            blockSelfTap("backgrounded", message: "Return to SkyType before testing. No tap was sent.")
+            blockSelfTap("backgrounded", message: "请返回 SkyType 后再测试。未执行点击。")
             return
         }
         guard let session else {
-            blockSelfTap("noSession", message: "Connect to this iPhone first. No tap was sent.")
+            blockSelfTap("noSession", message: "请先连接这台 iPhone。未执行点击。")
             return
         }
         guard inputReady else {
-            blockSelfTap("inputNotReady", message: "The input channel is not ready. No tap was sent.")
+            blockSelfTap("inputNotReady", message: "输入通道尚未就绪。未执行点击。")
             return
         }
         guard let frame = latestFrame else {
-            blockSelfTap("noFrame", message: "No screen image has arrived yet. No tap was sent.")
+            blockSelfTap("noFrame", message: "尚未收到屏幕画面。未执行点击。")
             return
         }
         guard frame.metadata.orientation == .portrait else {
-            blockSelfTap("notPortrait", message: "The captured screen is not in portrait orientation. Hold the phone upright and retry.")
+            blockSelfTap("notPortrait", message: "检测到当前画面并非竖屏。请竖起手机重试。")
             return
         }
         guard let normalizedPoint = geometry.normalizedCenter else {
             switch geometry.status {
             case .unavailable, .invalidBounds:
-                blockSelfTap("targetGeometryUnavailable", message: "The target’s screen position could not be measured. No tap was sent.")
+                blockSelfTap("targetGeometryUnavailable", message: "无法确定目标在屏幕上的位置。未执行点击。")
             case .occluded:
-                blockSelfTap("targetOccluded", message: "Another view covers the target or it is hidden. No tap was sent.")
+                blockSelfTap("targetOccluded", message: "测试目标已隐藏或被其他视图遮挡。未执行点击。")
             case .clipped:
-                blockSelfTap("targetOffscreen", message: "Scroll until the entire target is visible and try again.")
+                blockSelfTap("targetOffscreen", message: "请滚动到测试目标完整可见的位置，再重试。")
             case .valid: break
             }
             return
         }
         guard ProbeChecks.isFresh(receivedAt: frame.metadata.receivedAt, now: Date()) else {
-            blockSelfTap("staleFrame", message: "The latest screen image is stale. No tap was sent. Try again.")
+            blockSelfTap("staleFrame", message: "最新画面已过期，未执行点击。请重试。")
             return
         }
         testing = true
         let generation = evidence.generation
         let expectedChallenge = challenge
         evidence.stage(.verifyingSelfScreen, generation: generation)
-        message = "Checking the random marker in the captured screen. Keep your hands off the test target."
+        message = "正在识别画面中的随机验证码，请勿触碰测试目标。"
         probeTask = Task { [weak self] in
             guard let self else { return }
             defer {
@@ -887,22 +887,22 @@ final class ProbeModel {
                 let matches = try await Self.recognizeChallenge(frame, expected: expectedChallenge)
                 guard !Task.isCancelled, evidence.generation == generation else { return }
                 guard matches else {
-                    blockSelfTap("markerNotFound", message: "The captured image does not contain this run’s marker. No tap was sent.")
+                    blockSelfTap("markerNotFound", message: "画面中没有本次测试的验证码。未执行点击。")
                     return
                 }
                 guard !backgrounded, !closing, inputReady, !evidence.ended else {
-                    blockSelfTap("readinessChanged", message: "The app or input channel became unavailable during verification. No tap was sent.")
+                    blockSelfTap("readinessChanged", message: "验证期间应用或输入通道不可用。未执行点击。")
                     return
                 }
                 guard ProbeChecks.isFresh(receivedAt: frame.metadata.receivedAt, now: Date()) else {
-                    blockSelfTap("frameExpiredDuringOCR", message: "The screen image expired during marker verification. No tap was sent.")
+                    blockSelfTap("frameExpiredDuringOCR", message: "验证期间画面已过期。未执行点击。")
                     return
                 }
                 let currentGeometry = target.measure()
                 targetGeometryStatus = currentGeometry.status
                 targetVisibleAtLastAttempt = currentGeometry.status == .valid
                 guard currentGeometry == geometry else {
-                    blockSelfTap("targetMovedDuringOCR", message: "The target moved or became unavailable during verification. No tap was sent.")
+                    blockSelfTap("targetMovedDuringOCR", message: "验证期间目标已移动或不可用。未执行点击。")
                     return
                 }
                 evidence.verifySelfScreen(generation: generation)
@@ -920,15 +920,15 @@ final class ProbeModel {
                 guard !Task.isCancelled, evidence.generation == generation else { return }
                 guard pendingTap?.verified == true, !backgrounded, !evidence.ended,
                       !closing, target.measure() == geometry else {
-                    blockSelfTap("unverified", message: "Couldn’t verify a tap on the target. Keep SkyType visible and try again.")
+                    blockSelfTap("unverified", message: "无法确认是否点中目标。请让 SkyType 保持在前台并重试。")
                     return
                 }
                 evidence.receiveTargetActivation(generation: generation)
                 selfTapPassed = true
-                message = "Screen and touch verified inside SkyType. Other apps haven’t been tested."
+                message = "SkyType 内的屏幕和触控测试通过，尚未测试其他 App。"
             } catch {
                 if !Task.isCancelled, evidence.generation == generation {
-                    blockSelfTap("checkFailed", message: "Couldn’t verify screen and touch. Check Phone control and try again.")
+                    blockSelfTap("checkFailed", message: "无法验证屏幕和触控。请检查「手机控制」并重试。")
                 }
             }
         }
@@ -995,7 +995,7 @@ final class ProbeModel {
         pendingTap = nil
         evidence.finish(generation: generation, cancelled: true)
         await closeSession(generation: generation)
-        message = "Stopped. Saved evidence describes only the stages actually observed."
+        message = "已停止。仅保存实际观测到的步骤。"
     }
 
     var report: String {
@@ -1060,7 +1060,7 @@ final class ProbeModel {
             targetVisibleAtLastAttempt: targetVisibleAtLastAttempt,
             targetGeometryStatus: targetGeometryStatus, latestFrameKind: latestFrame?.metadata.kind,
             crossAppControlTested: (agentRun?.report.runner.inputs.isEmpty == false) || sequence.actions.contains(where: { $0.commandAttempted }) || selectedTap.commandAttempted || calculator.commandSubmitted)
-        return (try? String(decoding: encoder.encode(payload), as: UTF8.self)) ?? "Report encoding failed"
+        return (try? String(decoding: encoder.encode(payload), as: UTF8.self)) ?? "报告编码失败"
     }
 
     private func newRun() {
@@ -1124,7 +1124,7 @@ final class ProbeModel {
             if extendedRun && continuedWork.running { continuedWork.finish(success: false) }
             if let error { fail(error) }
             else if !evidence.backgroundLeaseExpired {
-                message = "Screenshot experiment ended. Check the background sample and View report."
+                message = "截图测试结束，请查看后台样本和报告。"
             }
             evidence.finish(generation: generation, cancelled: false)
             inputReady = false
@@ -1138,12 +1138,12 @@ final class ProbeModel {
         evidence.stage(.failed, generation: evidence.generation)
         if let error = lastFailure {
             if case .decoderFailed = error {
-                message = "The screen stream stopped. Open View report for the media failure details, then reconnect to retry."
+                message = "画面传输已停止。请查看报告中的媒体错误，再重新连接。"
             } else {
                 message = "\(error.userFacing.title). \(error.userFacing.message)"
             }
         } else {
-            message = "The probe failed at this stage. No completion is assumed."
+            message = "此步骤检查失败，尚未确认完成。"
         }
     }
 
@@ -1219,7 +1219,7 @@ final class ProbeModel {
                 self.framesTask?.cancel()
                 self.endBackgroundLease()
                 await self.closeSession(generation: generation)
-                self.message = "iOS ended the background allowance. Persistent execution has not been established."
+                self.message = "系统后台运行时间已用尽，任务未能持续运行。"
             }
         }
         if backgroundLease == .invalid {
@@ -1275,7 +1275,7 @@ final class ProbeModel {
               x.isFinite, y.isFinite, (0.03...0.75).contains(x), (0.42...0.90).contains(y),
               let signature = ScreenMatch.signature(frame.image),
               ScreenMatch.compare(signature, signature).matches else {
-            message = "Select the center of 7 in a clear portrait Calculator image."
+            message = "请在清晰的竖屏计算器画面中选择数字 7 的中心。"
             return
         }
         disarmSelectedTap(status: "targetSelected")
@@ -1283,19 +1283,19 @@ final class ProbeModel {
         selectedPoint = CGPoint(x: x, y: y)
         selectedSignature = signature
         selectedTap.targetSelected = true
-        message = "Target saved. Arm two taps, then open Calculator at 0 for 15 seconds."
+        message = "目标已保存。启用两次点击，再打开显示 0 的计算器并保持 15 秒。"
     }
 
     func armSelectedTap() {
         guard canArmSelectedTap else { message = selectedTapHint; return }
         let timing: SelectedTapGate.Timing = extendedRun ? .after60Seconds : .immediate
-        if extendedRun && !continuedWork.requireSelectedInput() { message = "Extended work is no longer running. Start a new run."; return }
+        if extendedRun && !continuedWork.requireSelectedInput() { message = "延长任务已结束。请开启新的任务。"; return }
         guard selectedGate.arm(generation: evidence.generation, timing: timing) else { return }
         selectedTap.minimumBackgroundSeconds = timing.earliest
         selectedTap.armed = true
         selectedTap.matchingFrames = 0
         selectedTap.status = "armedReturnToCalculator"
-        message = extendedRun ? "Armed for one tap after 60 background seconds. Open Calculator at 0 now and leave it untouched for 90 seconds." : "Armed for one tap. Open the same Calculator screen at 0 and leave it untouched for 15 seconds."
+        message = extendedRun ? "进入后台 60 秒后将点击一次。请打开显示 0 的计算器，90 秒内不要触碰。" : "已启用单次点击。请打开先前显示 0 的计算器页面，15 秒内不要触碰。"
     }
 
     func confirmSelectedResult() {
@@ -1367,7 +1367,7 @@ final class ProbeModel {
         guard canArmSequence else { message = sequenceHint; return }
         guard sequenceGate.arm(generation: evidence.generation) else { return }
         syncSequence()
-        message = "Armed for two taps at the selected 7 key. Open Calculator at 0 now and leave it untouched for 15 seconds."
+        message = "已启用两次点击数字 7。请打开显示 0 的计算器，15 秒内不要触碰。"
     }
 
     func confirmSequenceResult() {
@@ -1416,7 +1416,7 @@ final class ProbeModel {
             sequence.finalImageReceived = true
             sequence.actions[1].afterImageBackgroundSeconds = delay
             await closeSession(generation: generation)
-            message = "Two taps accepted and both after-images captured. Inspect them and confirm whether Calculator reached 77."
+            message = "已受理两次点击并取得两张结果截图，请确认计算器是否显示 77。"
         case .tap(let step):
             guard let session else { stopSequence("sessionUnavailable"); return }
             if step == 2 {

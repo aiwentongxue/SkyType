@@ -8,7 +8,7 @@ struct GlideError: LocalizedError {
 }
 
 struct SkydiveAccessDenied: LocalizedError {
-    var errorDescription: String? { "ChatGPT declined this session (HTTP 403). Check access again or switch accounts." }
+    var errorDescription: String? { "ChatGPT 拒绝了本次会话（HTTP 403）。请重新检查权限或切换账号。" }
 }
 
 struct GlideSession: Codable {
@@ -44,15 +44,15 @@ enum SkydiveAvailability: String {
 
         var hint: String {
             switch self {
-            case .timeout: "The access check timed out. Check your connection and try again."
-            case .offline: "You’re offline. Reconnect to the internet and check access again."
-            case .network: "Couldn’t reach ChatGPT. Check your connection and try again."
-            case .unauthorized: "ChatGPT didn’t accept this sign-in. Sign out and sign back in."
-            case .forbidden: "ChatGPT refused the access check (HTTP 403). Check again later."
-            case .forbiddenHTML, .html, .redirect: "The access check returned a web page or redirect. Try a network where ChatGPT works and check again."
-            case .rateLimited: "Too many access checks. Wait a few minutes before trying again."
-            case .server: "ChatGPT had a server error. Check access again in a few minutes."
-            case .otherHTTP, .malformed, .invalidResponse: "ChatGPT returned an unexpected response. Try again later."
+            case .timeout: "权限检查超时。请检查网络连接后重试。"
+            case .offline: "当前已离线。请联网后重新检查权限。"
+            case .network: "无法连接 ChatGPT。请检查网络后重试。"
+            case .unauthorized: "ChatGPT 未接受本次登录。请退出后重新登录。"
+            case .forbidden: "ChatGPT 拒绝了权限检查（HTTP 403），请稍后重试。"
+            case .forbiddenHTML, .html, .redirect: "权限检查返回了网页或重定向。请换用可以访问 ChatGPT 的网络再试。"
+            case .rateLimited: "权限检查过于频繁。请等几分钟后重试。"
+            case .server: "ChatGPT 服务器异常。请过几分钟后重新检查。"
+            case .otherHTTP, .malformed, .invalidResponse: "ChatGPT 返回了意外结果，请稍后再试。"
             }
         }
     }
@@ -118,12 +118,12 @@ struct SessionVault: SessionStorage {
         if status == errSecItemNotFound {
             status = SecItemAdd(query.merging(attributes){ _,v in v } as CFDictionary,nil)
         }
-        guard status == errSecSuccess else { throw GlideError("Unlock your phone to save your sign-in.") }
+        guard status == errSecSuccess else { throw GlideError("请解锁手机以保存登录信息。") }
     }
     func clear() throws {
         let status = SecItemDelete(query as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw GlideError("Couldn’t remove the saved sign-in. Unlock your iPhone and try again.")
+            throw GlideError("无法移除已保存的登录信息，请解锁后重试。")
         }
     }
 }
@@ -236,10 +236,10 @@ struct SessionVault: SessionStorage {
         if path.hasSuffix("deviceauth/token"), [403,404].contains(status) { return nil }
         if values["grant_type"] == "refresh_token", [400,401].contains(status) {
             try logout()
-            throw GlideError("Your sign-in expired. Connect ChatGPT again.")
+            throw GlideError("登录已过期，请重新连接 ChatGPT。")
         }
         guard status == 200, let json = try JSONSerialization.jsonObject(with:data) as? [String:Any] else {
-            throw GlideError("Sign-in failed (HTTP \(status)). Check device code access in ChatGPT settings.")
+            throw GlideError("登录失败（HTTP \(status)）。请检查 ChatGPT 设置中是否已允许设备码登录。")
         }
         return json
     }
@@ -263,7 +263,7 @@ struct SessionVault: SessionStorage {
         defer { busy = false; code = "" }
         guard let start = try await post("/api/accounts/deviceauth/usercode", ["client_id":client]),
               let id = start["device_auth_id"] as? String, let userCode = start["user_code"] as? String else {
-            throw GlideError("OpenAI did not return a device code.")
+            throw GlideError("OpenAI 未返回设备码。")
         }
         code = userCode
         let interval = max(2, min(60, Int(String(describing:start["interval"] ?? 5)) ?? 5))
@@ -272,19 +272,19 @@ struct SessionVault: SessionStorage {
             try await Task.sleep(for:.seconds(interval))
             guard let grant = try await post("/api/accounts/deviceauth/token", ["device_auth_id":id,"user_code":userCode]) else { continue }
             guard let auth = grant["authorization_code"] as? String, let verifier = grant["code_verifier"] as? String else {
-                throw GlideError("OpenAI did not complete sign-in.")
+                throw GlideError("OpenAI 未完成登录。")
             }
             try await exchange(auth,verifier:verifier,redirect:issuer+"/deviceauth/callback")
             return
         }
-        throw GlideError("Sign-in expired. Request a new code.")
+        throw GlideError("登录已过期，请重新获取验证码。")
     }
 
     private func exchange(_ auth:String, verifier:String, redirect:String) async throws {
         guard let result = try await post("/oauth/token", ["grant_type":"authorization_code","code":auth,
                     "redirect_uri":redirect,"client_id":client,"code_verifier":verifier],form:true),
                   let access = result["access_token"] as? String, !access.isEmpty else {
-                throw GlideError("OpenAI did not complete sign-in.")
+                throw GlideError("OpenAI 未完成登录。")
             }
             var accountID: String?
             if let token = result["id_token"] as? String {
@@ -326,11 +326,11 @@ struct SessionVault: SessionStorage {
         trace.httpStatus = nil
         guard let refresh = old.refresh, !refresh.isEmpty else {
             try logout()
-            throw GlideError("Your sign-in expired. Connect ChatGPT again.")
+            throw GlideError("登录已过期，请重新连接 ChatGPT。")
         }
         guard let result = try await post("/oauth/token",["grant_type":"refresh_token","client_id":client,"refresh_token":refresh],trace:trace),
               let access = result["access_token"] as? String, !access.isEmpty,
-              self.session?.access == old.access else { throw GlideError("Couldn’t renew your sign-in. Try again.") }
+              self.session?.access == old.access else { throw GlideError("无法刷新登录状态，请重试。") }
         try save(result,access:access,accountID:old.accountID,previous:old)
     }
     func usage() async -> AccountUsage? {
@@ -352,12 +352,12 @@ struct SessionVault: SessionStorage {
                 trace: SessionConnection) async throws -> String {
         trace.stage = .authentication
         guard !skydiveAccessDenied else { throw SkydiveAccessDenied() }
-        guard !requiresAccessRecheck else { throw GlideError("Check ChatGPT access before starting another session.") }
+        guard !requiresAccessRecheck else { throw GlideError("请在新建会话前检查 ChatGPT 使用权限。") }
         if let current = session, let expiry = current.expires, expiry.timeIntervalSinceNow < 90 {
             try await renew(current,trace:trace)
             trace.refreshed = true
         }
-        guard let current = session else { throw GlideError("Sign in first.") }
+        guard let current = session else { throw GlideError("请先登录。") }
         var request = URLRequest(url:URL(string:"https://chatgpt.com/realtime/sd")!, timeoutInterval:SessionConnection.answerTimeout)
         request.httpMethod = "POST"
         request.setValue("Bearer " + current.access, forHTTPHeaderField:"Authorization")
@@ -402,6 +402,7 @@ struct SessionVault: SessionStorage {
         Lead with a complete, standalone answer or question in 50 characters or fewer for the Dynamic Island. Put the key fact first. Avoid filler.
         For simple answers or questions, stop there. If details are needed, add them after a newline in the SAME reply. Keep critical caveats in the first line.
         The iPhone displays this text in the Dynamic Island. Do not draw shapes or type answers into apps.
+        Use Simplified Chinese for replies by default, unless the user requests another language. Keep protocol names and prefixes unchanged.
         Never include credentials or sensitive personal details in replies.
         For alarms, check AM/PM, the requested bounds and each switch. Only tap matching switches that need changing.
         Before scrolling, handle EVERY fully visible matching alarm that needs changing, in order, without centering rows.
@@ -442,7 +443,7 @@ struct SessionVault: SessionStorage {
         if (response as? HTTPURLResponse)?.statusCode == 401 {
             try await renew(current,trace:trace)
             trace.refreshed = true
-            guard let renewed = self.session else { throw GlideError("Sign in again.") }
+            guard let renewed = self.session else { throw GlideError("请重新登录。") }
             requestSession = renewed
             request.setValue("Bearer " + renewed.access,forHTTPHeaderField:"Authorization")
             (data,response) = try await trace.requestAnswer(request,via:http)
@@ -489,21 +490,21 @@ struct SessionVault: SessionStorage {
         let json = parsed as? [String:Any]
         switch status {
         case 401:
-            throw GlideError("SkyType couldn’t verify your ChatGPT sign-in. Sign out in Settings, then connect ChatGPT again.")
+            throw GlideError("无法验证 ChatGPT 登录状态。请在设置中退出后重新登录。")
         case 403 where json?["error"] is [String:Any] || json?["detail"] is String:
             // A proxy or access challenge can also return 403 with an HTML page.
             throw SkydiveAccessDenied()
         case 403:
-            throw GlideError("ChatGPT couldn’t verify this connection (HTTP 403). Try a network where ChatGPT works, then check access again.")
+            throw GlideError("ChatGPT 无法验证此连接（HTTP 403）。请换用可访问 ChatGPT 的网络，再检查权限。")
         case 429:
-            throw GlideError("SkyType is limiting session starts. Try again later.")
+            throw GlideError("启动会话次数已达限制，请稍后重试。")
         default:
             break
         }
         guard status == 200 || status == 201,
               let transport = json?["transport"] as? [String:Any],
               let answer = transport["sdp"] as? String, !answer.isEmpty else {
-            throw GlideError("SkyType couldn’t start the session (HTTP \(status)). Try again later.")
+            throw GlideError("无法启动会话（HTTP \(status)）。请稍后再试。")
         }
         return answer
     }

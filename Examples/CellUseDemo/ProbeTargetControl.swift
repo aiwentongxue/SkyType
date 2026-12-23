@@ -1,4 +1,6 @@
+#if !SKYTYPE_COMPAT
 import PhoneProbeCore
+#endif
 import SwiftUI
 import UIKit
 
@@ -63,7 +65,7 @@ struct ProbeTargetButton: UIViewRepresentable {
 
     private func configure(_ button: UIButton) {
         var configuration = UIButton.Configuration.filled()
-        configuration.title = activated ? "Activation observed" : "Test target"
+        configuration.title = activated ? "已收到点击" : "测试目标"
         configuration.image = UIImage(systemName: "scope")
         configuration.imagePadding = 8
         configuration.buttonSize = .large

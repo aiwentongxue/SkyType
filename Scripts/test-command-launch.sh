@@ -25,6 +25,41 @@ import Foundation
             do { try operation(); fatalError("Expected a rejection") }
             catch { precondition(error as? E == expected, "Wrong error: \(error)") }
         }
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "skytype.mic")
+        precondition(ShortcutInput.saved(in: defaults) == .text)
+        defaults.set("unknown", forKey: ShortcutInput.key)
+        precondition(ShortcutInput.saved(in: defaults) == .text)
+        defaults.set("voice", forKey: ShortcutInput.key)
+        let mode = ShortcutInput.saved(in: defaults)
+        precondition(mode == .voice)
+        for fresh in [true, false] {
+            for listening in [true, false] {
+                for pref in ShortcutInput.allCases {
+                    precondition(pref.route(newSession: fresh, hasText: true, listening: listening) == .supplied)
+                    let expected: ShortcutInput.Route = pref == .text ? .ask : fresh ? .startVoice : listening ? .listening : .ask
+                    precondition(pref.route(newSession: fresh, hasText: false, listening: listening) == expected)
+                }
+            }
+        }
+        let speech = try router.target(microphone: true)
+        rejects(CommandLaunch.Failure.microphoneChanged) { try router.requestVoice(speech, preference: .text) }
+        try router.requestVoice(speech, preference: mode, now: now)
+        precondition(router.requestedMicrophone == true && !router.waiting)
+        rejects(CommandLaunch.Failure.busy) { _ = try router.target(microphone: false) }
+        rejects(CommandLaunch.Failure.expired) {
+            _ = try router.begin(request: router.requestID!, microphone: true, now: now.advanced(by: .seconds(13)))
+        }
+        rejects(CommandLaunch.Failure.expired) { try router.requestVoice(speech, preference: mode) }
+        let again = try router.target(microphone: true)
+        try router.requestVoice(again, preference: mode, now: now)
+        _ = try router.begin(request: router.requestID!, microphone: true, now: now)
+        router.connected(to: session)
+        let pending = try router.firstFrame(for: session)
+        precondition(pending == nil && !router.waiting && router.requestedMicrophone == nil)
+        router.end()
         let target = try router.target(microphone:false)
         precondition(target.startsSession && router.requestID == nil)
         rejects(TypedCommand.Failure.empty) {

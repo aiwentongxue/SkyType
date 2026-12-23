@@ -2,7 +2,11 @@ import ActivityKit
 import Foundation
 
 struct SkydiveAttributes: ActivityAttributes {
+    #if SKYTYPE_COMPAT
+    static let replyURL = URL(string:"skytype-compat-local://read-reply")!
+    #else
     static let replyURL = URL(string:"skytype-local://read-reply")!
+    #endif
 
     struct ContentState: Codable, Hashable {
         var phase: Phase = .ready
@@ -21,15 +25,15 @@ struct SkydiveAttributes: ActivityAttributes {
 
         var title: String {
             switch self {
-            case .ready: "Connecting"
+            case .ready: "正在连接"
             case .sharing: "共享中"
-            case .paused: "Sharing paused"
+            case .paused: "已暂停共享"
             case .feedback(let note):
                 switch note.kind {
-                case .reply: "Reply"
-                case .done: "Done"
-                case .progress: "Working"
-                case .help: "Needs help"
+                case .reply: "回复"
+                case .done: "完成"
+                case .progress: "正在处理"
+                case .help: "需要协助"
                 }
             }
         }

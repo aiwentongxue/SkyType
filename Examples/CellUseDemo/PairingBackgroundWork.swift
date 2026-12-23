@@ -80,8 +80,8 @@ final class PairingBackgroundWork {
             journey?.record(.execution(.fallback))
             return
         }
-        let request = BGContinuedProcessingTaskRequest(identifier: id, title: "Pairing with SkyType",
-                                                        subtitle: "Starting pairing")
+        let request = BGContinuedProcessingTaskRequest(identifier: id, title: "正在与 SkyType 配对",
+                                                        subtitle: "正在启动配对")
         request.strategy = .fail
         Task { [weak self] in
             guard self?.identifier == id else { return }
@@ -104,18 +104,18 @@ final class PairingBackgroundWork {
         if next == .awaitingApproval, UIApplication.shared.applicationState == .inactive { prepareForSettings() }
         guard let task else { return }
         let status = Self.status(next)
-        task.updateTitle("Pairing with SkyType", subtitle: status.1)
+        task.updateTitle("正在与 SkyType 配对", subtitle: status.1)
         // Progress never moves backwards.
         task.progress.completedUnitCount = max(task.progress.completedUnitCount, status.0 * Self.unitsPerPhase)
     }
 
     private static func status(_ phase: PairingAttempt.Phase) -> (Int64, String) {
         switch phase {
-        case .starting: (1, "Starting pairing")
-        case .awaitingApproval: (2, "Open Developer Mode in Settings")
-        case .peerConnected: (3, "Complete pairing in Settings")
-        case .saving: (4, "Saving pairing")
-        case .saved, .ready: (5, "Pairing saved")
+        case .starting: (1, "正在启动配对")
+        case .awaitingApproval: (2, "在系统设置中打开开发者模式")
+        case .peerConnected: (3, "请在系统设置中完成配对")
+        case .saving: (4, "正在保存配对")
+        case .saved, .ready: (5, "配对已保存")
         }
     }
 

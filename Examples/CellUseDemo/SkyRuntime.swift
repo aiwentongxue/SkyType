@@ -33,6 +33,7 @@ import UIKit
         }
     }
 
+    #if !SKYTYPE_COMPAT
     func run(job: UUID, words: String, target: CommandLaunch.Target, progress: Progress) async throws {
         try Task.checkCancellation()
         guard jobID == nil, !live.active, !model.pairing, !model.testing, !model.connecting,
@@ -46,7 +47,9 @@ import UIKit
             throw StartFailure("请先在 SkyType 中完成登录和手机配对，再重新输入指令。")
         }
         let launch = CommandLaunch.shared
-        let usesMic = UserDefaults.standard.bool(forKey: "skytype.mic")
+        // Background tasks only handle explicit text. The app's manual mic
+        // switch has no bearing on a shortcut and cannot enable audio here.
+        let usesMic = false
         // Reserve and claim synchronously; SwiftUI must not start a second call.
         try launch.submit(words, target:target, microphone:usesMic, readySession:nil) { _,_ in
             throw CommandLaunch.Failure.expired
@@ -100,15 +103,12 @@ import UIKit
             guard !progress.isCancelled, launch.isConnecting(id),
                   UIApplication.shared.isProtectedDataAvailable, account.signedIn,
                   !account.skydiveAccessDenied else { throw CancellationError() }
-            guard !UserDefaults.standard.bool(forKey:"skytype.mic") else {
-                throw CommandLaunch.Failure.microphoneChanged
-            }
         } catch {
             if !model.closing && (model.hasSession || model.connecting || model.discoveryActive) { await model.stop() }
             if error is CancellationError || error is CommandLaunch.Failure { throw error }
             if let issue = error as? DiscoveryIssue { throw StartFailure(issue.guidance) }
             switch error as? GlideReconnectError {
-            case .tunnel: throw StartFailure("无法复用小火箭。请检查 Wi-Fi 和本机路由。")
+            case .tunnel: throw StartFailure("无法复用小火箭。请检查 Wi-Fi，打开 SkyType「设置 → 小火箭设置指南」核对 10.7.0.1/32。")
             case .initialization: throw StartFailure(model.message)
             case .pairing, .choose: throw StartFailure("请在 SkyType 检查手机配对。")
             default: throw StartFailure("后台连接手机失败，请保持 iPhone 解锁并检查小火箭。")
@@ -141,4 +141,5 @@ import UIKit
             throw StartFailure(live.message)
         }
     }
+    #endif
 }

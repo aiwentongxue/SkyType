@@ -12,7 +12,7 @@ struct NotificationSetup: View {
             VStack(spacing:24) {
                 example
                 VStack(spacing:12) {
-                    Text("A little help? 👋")
+                    Text("需要你帮忙 👋")
                         .font(.largeTitle.bold()).tracking(-0.7).accessibilityAddTraits(.isHeader)
                     Text("允许通知后，可以在其他 App 中长按回复通知，直接给 Skydive 发送中文指令或停止会话。")
                         .foregroundStyle(.secondary).lineSpacing(3)
@@ -29,12 +29,12 @@ struct NotificationSetup: View {
                     finish()
                 }
             } label: {
-                Text("Continue").font(.headline).frame(maxWidth:.infinity,minHeight:56)
+                Text("继续").font(.headline).frame(maxWidth:.infinity,minHeight:56)
                     .foregroundStyle(.white).background(Color(red:0.14,green:0.35,blue:0.88),in:RoundedRectangle(cornerRadius:20))
             }
             .disabled(requesting).frame(maxWidth:480).padding(.horizontal,24).padding(.vertical,12)
         }
-        .navigationTitle("Notifications").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("通知").navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled(requesting)
     }
 
@@ -48,9 +48,9 @@ struct NotificationSetup: View {
                     HStack(alignment:.firstTextBaseline) {
                         Text(SessionActivity.alertTitle(for:.help)).font(.subheadline.bold())
                         Spacer(minLength:4)
-                        Text("now").font(.caption).foregroundStyle(.secondary)
+                        Text("现在").font(.caption).foregroundStyle(.secondary)
                     }
-                    Text("I’m stuck! Can you sign in to the app so I can keep going?")
+                    Text("需要先登录这个 App。请登录后让我继续操作。")
                         .font(.subheadline)
                 }.fixedSize(horizontal:false,vertical:true)
             }
@@ -60,7 +60,7 @@ struct NotificationSetup: View {
             .visualEffect { content, geometry in
                 content.offset(y:visible ? 0 : -geometry.size.height - 64)
             }
-            Text("Example notification").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+            Text("通知示例").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
         }
         .padding(.horizontal,12).padding(.vertical,42)
         .background { Image("LaunchSky").resizable().scaledToFill() }
@@ -77,10 +77,10 @@ struct NotificationSetup: View {
 
 extension View {
     func notificationExplanation(isPresented: Binding<Bool>, onContinue: @escaping () -> Void) -> some View {
-        alert("Know when SkyType needs your help", isPresented:isPresented) {
-            Button("Continue", action:onContinue)
+        alert("在 SkyType 需要协助时接收通知", isPresented:isPresented) {
+            Button("继续", action:onContinue)
         } message: {
-            Text("If SkyType can’t finish a task or needs you to step in, it can notify you right away, even when you’re in another app.")
+            Text("遇到无法完成的任务或需要你协助时，即使你在其他 App 里，SkyType 也能及时通知你。")
         }
     }
 }
@@ -107,17 +107,17 @@ struct SessionNotifications: View {
     var body: some View {
         List {
             Section {
-                Toggle("Session notifications", isOn: Binding(
+                Toggle("会话通知", isOn: Binding(
                     get: { enabled },
                     set: { value in
                         if value { request(test:false) }
                         else { enabled = false }
                     }
                 ))
-                Button("Send test notification") { request(test:true) }
+                Button("发送测试通知") { request(test:true) }
                 if !message.isEmpty { Text(message).font(.subheadline) }
             } footer: {
-                Text("Only the latest reply or help request stays in Notification Center. It clears when you return to SkyType or the session ends. Previews may appear on your Lock Screen. Turn this off for Live Activity alerts only.")
+                Text("通知中心仅保留最新的回复或协助请求。回到 SkyType 或会话结束时会自动清除。锁定屏幕上可能显示预览。关闭后仅使用实时活动提示。")
             }
             .disabled(requestID != nil)
             .task(id:requestID) {
@@ -125,25 +125,25 @@ struct SessionNotifications: View {
                 do { try await Task.sleep(for:.seconds(15)) } catch { return }
                 guard requestID == id else { return }
                 requestID = nil
-                message = "Still waiting for iOS. Check notification permissions in Settings, then try again."
+                message = "正在等待系统响应，请检查通知权限后重试。"
                 blocked = true
             }
             if blocked {
                 Section {
-                    Button("Open notification settings") {
+                    Button("打开通知设置") {
                         if let url = URL(string:UIApplication.openNotificationSettingsURLString) {
                             openURL(url)
                         }
                     }
                 } header: {
-                    Text("Allow notifications and turn on Banners in Settings.")
+                    Text("请在系统设置中允许通知并开启横幅。")
                 }
             }
         }
         .notificationExplanation(isPresented:$explainNotifications) {
             request(test:pendingTest, explained:true)
         }
-        .navigationTitle("Notifications")
+        .navigationTitle("通知")
         .navigationBarTitleDisplayMode(.inline)
         .task(id:phase) {
             guard phase == .active else { return }
@@ -158,9 +158,9 @@ struct SessionNotifications: View {
             guard !Task.isCancelled, requestID == nil else { return }
             testNeedsCheck = false
             if delivered.contains(where: { $0.request.identifier == Self.testNotificationID }) {
-                message = "The test reached Notification Center. If you didn’t see a banner and Focus is on, allow SkyType in Settings → Focus → your active Focus → Apps."
+                message = "测试通知已送达通知中心。若未看到横幅，请检查「设置 → 专注模式 → 当前模式 → App」是否允许 SkyType。"
             } else {
-                message = "The test wasn’t found in Notification Center. You can turn off Session notifications to use Live Activity alerts."
+                message = "通知中心未找到测试通知。可关闭「会话通知」，改用实时活动提示。"
             }
         }
     }
@@ -201,10 +201,10 @@ struct SessionNotifications: View {
                 ))
                 guard requestID == id else { return }
                 testNeedsCheck = true
-                message = "Switch to another app now. The test is scheduled for 5 seconds from now."
+                message = "请现在切换到其他 App，5 秒后将发送测试通知。"
             } catch {
                 guard requestID == id else { return }
-                message = "Couldn’t set up notifications. Try again."
+                message = "无法设置通知，请重试。"
             }
         }
     }

@@ -20,18 +20,18 @@
     // after checking the view again. A failed/ambiguous paste is never retried.
     static func stageText(_ text: String) async throws {
         try Task.checkCancellation()
-        guard LiveText.accepts(text) else { throw GlideError("Unsupported text.") }
+        guard LiveText.accepts(text) else { throw GlideError("暂不支持这段文字。") }
         let id = Array(text.utf8).withUnsafeBufferPointer {
             skyphone_stage_text($0.baseAddress,$0.count)
         }
-        guard id != 0 else { throw GlideError("Clipboard unavailable.") }
+        guard id != 0 else { throw GlideError("无法使用剪贴板。") }
         defer { _ = skydive_launch_poll(id,true) }
         skydive_watch_launch(id) { @Sendable id in PairedLauncher.launchFinished(id) }
         try await launchGate.wait(until:ContinuousClock.now.advanced(by:.seconds(3))) {
             skydive_launch_poll(id,false) == 0
         }
         try Task.checkCancellation()
-        guard skydive_launch_poll(id,false) == 1 else { throw GlideError("Clipboard unavailable.") }
+        guard skydive_launch_poll(id,false) == 1 else { throw GlideError("无法使用剪贴板。") }
     }
 
     // The app service can bring an existing app forward without needing
@@ -40,7 +40,7 @@
         pickupMs = nil
         serviceMs = nil
         try Task.checkCancellation()
-        guard valid() else { throw GlideError("Launch cancelled.") }
+        guard valid() else { throw GlideError("已取消启动应用。") }
         guard skydive_launch_available() else { return (false,.serviceUnavailable) }
         let id: UInt64
         switch app {
@@ -81,7 +81,7 @@
             default: return (false,.launchExpired)
             }
         }
-        throw GlideError("Launch cancelled.")
+        throw GlideError("已取消启动应用。")
     }
 }
 
@@ -103,7 +103,7 @@
     }
 
     static func send(_ enqueue: () async throws -> Void) async throws {
-        guard active == nil else { throw GlideError("Keyboard busy.") }
+        guard active == nil else { throw GlideError("键盘正在使用中。") }
         next &+= 1
         let id = next
         active = id
@@ -112,10 +112,10 @@
             active = nil
             skydive_cancel_key(id)
         }
-        guard skydive_track_key(id, { @Sendable token, success in KeyRelease.finished(token,success) }) else { throw GlideError("Keyboard unavailable.") }
+        guard skydive_track_key(id, { @Sendable token, success in KeyRelease.finished(token,success) }) else { throw GlideError("无法使用键盘。") }
         try await enqueue()
         try await gate.wait(until:ContinuousClock.now.advanced(by:.seconds(1))) { released == nil }
         try Task.checkCancellation()
-        guard released == true else { throw GlideError("Key release unconfirmed.") }
+        guard released == true else { throw GlideError("无法确认按键已松开。") }
     }
 }

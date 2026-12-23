@@ -1,7 +1,9 @@
 import Foundation
-import DeviceHubTransport
 import Mixpanel
+#if !SKYTYPE_COMPAT
+import DeviceHubTransport
 import PhoneProbeCore
+#endif
 
 @MainActor
 enum SkyPhoneAnalytics {
@@ -109,6 +111,7 @@ enum SkyPhoneAnalytics {
         send(event)
     }
 
+    #if !SKYTYPE_COMPAT
     static func phoneCheck(_ timing: PhoneCheckTiming, outcome: PhoneCheckTiming.Outcome,
                            end: ContinuousClock.Instant) {
         var properties: Properties = ["outcome": outcome.rawValue, "last_stage": String(describing: timing.stage)]
@@ -116,6 +119,7 @@ enum SkyPhoneAnalytics {
         send(name:"Phone Check Result", properties:properties, flush:true)
     }
 
+    #endif
     static func tapCheck(_ outcome: String) {
         send(name:"Local Tap Check", properties:["outcome":outcome], flush:true)
     }
@@ -142,6 +146,7 @@ enum SkyPhoneAnalytics {
         send(name:"Phone Discovery Result", properties:["outcome":outcome, "restarted":restarted], flush:true)
     }
 
+    #if !SKYTYPE_COMPAT
     static func downloadFailed(_ failure: DDIDownloadFailure) {
         var properties: Properties = [
             "file": failure.file, "mirror": failure.mirror, "attempt": failure.attempt,
@@ -174,6 +179,7 @@ enum SkyPhoneAnalytics {
         send(event, properties:properties, flush:attempt.failure != nil)
     }
 
+    #endif
     private static func addRequestTiming(_ trace: SessionConnection?, to properties: inout Properties) {
         guard let trace, let seconds = trace.requestSeconds else { return }
         properties["realtime_request_ms"] = Int((seconds * 1000).rounded())

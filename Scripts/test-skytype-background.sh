@@ -72,9 +72,9 @@ import Foundation
 @main struct Run {
     @MainActor static func main() async throws {
         let runtime = SkyRuntime.shared
-        func start(_ id: UUID) -> Task<Void,Error> {
+        func start(_ id: UUID, voice: Bool = false) -> Task<Void,Error> {
             Task { @MainActor in
-                let target = try CommandLaunch.shared.target(microphone:false)
+                let target = try CommandLaunch.shared.target(microphone:voice)
                 try await runtime.run(job:id,words:"计算 37×24",target:target,
                     progress: Progress(totalUnitCount:0))
             }
@@ -90,9 +90,9 @@ import Foundation
         runtime.account.signedIn = false
         await fail(start(UUID()))
         runtime.account.signedIn = true
+        await fail(start(UUID(), voice: true))
+        // The manual microphone switch does not change text intent behavior.
         MockDefaults.shared.mic = true
-        await fail(start(UUID()))
-        MockDefaults.shared.mic = false
         precondition(runtime.model.starts == 0)
         runtime.model.fail = true
         await fail(start(UUID()))

@@ -23,24 +23,24 @@ struct MicrophoneCheck: View {
     @Environment(\.scenePhase) private var phase
     @State private var running = false
     @State private var muted = false
-    @State private var result = "Say a few words during the five-second test."
+    @State private var result = "请在 5 秒测试期间说几句话。"
     @State private var peak: Float = 0
     var body: some View {
         VStack(spacing:24) {
             Image(systemName:running ? "waveform" : "mic").font(.system(size:52)).foregroundStyle(.blue)
             Text(result).font(.title3.weight(.medium)).multilineTextAlignment(.center)
-            ProgressView(value:min(1,peak * 8)).accessibilityLabel("Peak microphone level")
-            Button(muted ? "Unmute and test" : running ? "Stop test" : "Test microphone") {
+            ProgressView(value:min(1,peak * 8)).accessibilityLabel("麦克风峰值")
+            Button(muted ? "取消静音并测试" : running ? "停止测试" : "测试麦克风") {
                 if muted {
                     do { try AVAudioApplication.shared.setInputMuted(false); muted = false }
-                    catch { result = "Couldn’t unmute this app."; return }
+                    catch { result = "无法取消此应用的静音。"; return }
                 }
                 running.toggle()
             }.buttonStyle(.borderedProminent)
-            Text("Only on this iPhone. No audio is saved or sent. Other audio may pause.")
+            Text("仅在本机测试，不保存或发送音频。其他音频可能会暂停播放。")
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
-        .padding(32).navigationTitle("Microphone")
+        .padding(32).navigationTitle("麦克风")
         .onChange(of:phase) { _, next in if next == .background { running = false } }
         .task(id:running) { if running { await check() } }
     }
@@ -49,11 +49,11 @@ struct MicrophoneCheck: View {
         defer { running = false }
         peak = 0
         guard await AVAudioApplication.requestRecordPermission() else {
-            result = "Allow microphone access for SkyType in Settings."; return
+            result = "请在系统设置中允许 SkyType 使用麦克风。"; return
         }
         guard !Task.isCancelled, phase == .active else { return }
         muted = AVAudioApplication.shared.isInputMuted
-        guard !muted else { result = "SkyType’s microphone is muted."; return }
+        guard !muted else { result = "SkyType 的麦克风已静音。"; return }
         let engine = AVAudioEngine()
         let session = AVAudioSession.sharedInstance()
         defer {
@@ -66,13 +66,13 @@ struct MicrophoneCheck: View {
             let node = engine.inputNode
             let format = node.outputFormat(forBus:0)
             guard format.sampleRate > 0, format.channelCount > 0 else {
-                result = "No microphone available."; return
+                result = "未找到可用麦克风。"; return
             }
             let (levels, sink) = AsyncStream<Float>.makeStream(bufferingPolicy:.bufferingNewest(1))
             node.installTap(onBus:0,bufferSize:2048,format:format,block:Self.meter(sink))
             defer { node.removeTap(onBus:0); sink.finish() }
             try engine.start()
-            result = "Speak now…"
+            result = "请说话…"
             let timeout = Task {
                 try await Task.sleep(for:.seconds(5))
                 sink.finish()
@@ -83,10 +83,10 @@ struct MicrophoneCheck: View {
                 received = true
                 peak = max(peak,level)
             }
-            if Task.isCancelled { result = "Test stopped." }
-            else if !received { result = "The microphone didn’t start." }
-            else { result = peak > 3.0/32768 ? "Sound detected" : "The iPhone returned silence." }
-        } catch { result = "Couldn’t start the mic. \(error.localizedDescription)" }
+            if Task.isCancelled { result = "测试已停止。" }
+            else if !received { result = "麦克风未能启动。" }
+            else { result = peak > 3.0/32768 ? "检测到声音" : "未检测到声音。" }
+        } catch { result = "无法启动麦克风。\(error.localizedDescription)" }
     }
 
     nonisolated private static func meter(_ sink: AsyncStream<Float>.Continuation) -> AVAudioNodeTapBlock {

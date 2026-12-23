@@ -19,32 +19,32 @@ enum DiscoveryIssue: String, Error {
 
     var guidance: String {
         switch self {
-        case .vpnDisconnected: "The local connection was interrupted. Try again to reconnect SkyType."
-        case .localNetworkDenied: "Allow Local Network for SkyType in Settings, then return and try again."
-        case .verificationRejected: "Your iPhone rejected the saved pairing. Pair again in Developer Mode."
-        case .verificationFailed: "SkyType found your iPhone but couldn’t verify the connection. Keep it unlocked with Wi-Fi on and try again."
-        case .browserStopped: "Device discovery stopped. Keep SkyType open and try again to restart discovery."
-        case .noResponse: "Your paired iPhone didn’t respond to discovery. Check Wi-Fi and Developer Mode, then try again. If you removed SkyType in Developer Mode, pair again."
+        case .vpnDisconnected: "本机连接中断。请重试以重新连接 SkyType。"
+        case .localNetworkDenied: "请在系统设置中允许 SkyType 访问本地网络，再返回重试。"
+        case .verificationRejected: "iPhone 拒绝了已保存的配对，请在开发者模式中重新配对。"
+        case .verificationFailed: "发现了 iPhone，但无法验证连接。请保持解锁并连接 Wi-Fi 后重试。"
+        case .browserStopped: "设备发现已停止。请将 SkyType 保持在前台并重试。"
+        case .noResponse: "已配对的 iPhone 没有响应。请检查 Wi-Fi 和开发者模式。若移除了 SkyType，请重新配对。"
         }
     }
 }
 
 enum PhoneCheck: String {
-    case discovery = "Finding your paired iPhone"
-    case connection = "Connecting to your paired iPhone"
-    case firstFrame = "Waiting for the first screen image"
-    case freshFrame = "Waiting for a fresh screen image"
-    case touch = "Waiting for touch controls"
-    case controls = "Checking screen layout and controls"
+    case discovery = "正在查找已配对的 iPhone"
+    case connection = "正在连接已配对的 iPhone"
+    case firstFrame = "等待第一帧画面"
+    case freshFrame = "等待画面更新"
+    case touch = "等待触控就绪"
+    case controls = "检查屏幕布局和触控"
 
     var recovery: String {
         switch self {
         case .discovery, .connection:
-            "Keep Wi-Fi on, check Local Network access in Settings and make sure Shadowrocket is connected with the local route enabled."
+            "请保持 Wi-Fi 开启，在设置中检查本地网络权限，并确认小火箭已连接且包含本机路由。"
         case .firstFrame, .freshFrame:
-            "Unlock your iPhone and keep SkyType open. If the screen still doesn’t update, restart your iPhone."
+            "请退出 iPhone 镜像，在真机上解锁并让 SkyType 保持前台。若画面仍未更新，请重启 iPhone。"
         case .touch, .controls:
-            "Unlock your iPhone and check that Developer Mode is on. If controls still don’t respond, restart your iPhone."
+            "请解锁 iPhone 并确认已开启开发者模式。若触控仍无响应，请重启手机。"
         }
     }
 }
@@ -100,34 +100,34 @@ enum PreparationStep: UInt8 {
 
     var activity: String {
         switch self {
-        case .connecting: "Connecting to your iPhone"
-        case .checking: "Checking the developer image"
-        case .download: "Downloading the developer image"
-        case .verify: "Verifying the download"
-        case .identifiers: "Reading device information"
-        case .signing: "Requesting Apple’s signature"
-        case .transfer: "Installing the signed image"
-        case .confirm: "Confirming installation"
-        case .controls: "Checking screen and touch controls"
+        case .connecting: "正在连接 iPhone"
+        case .checking: "正在检查开发者镜像"
+        case .download: "正在下载开发者镜像"
+        case .verify: "正在验证下载文件"
+        case .identifiers: "正在读取设备信息"
+        case .signing: "正在向 Apple 请求签名"
+        case .transfer: "正在安装已签名的镜像"
+        case .confirm: "正在确认安装结果"
+        case .controls: "正在检查屏幕和触控"
         }
     }
 
     var recovery: String {
         switch self {
         case .connecting:
-            "Keep Wi-Fi on and this iPhone unlocked. Allow Local Network access for SkyType in Settings, then retry."
+            "请保持 Wi-Fi 开启、手机解锁，在系统设置中允许 SkyType 访问本地网络后重试。"
         case .checking, .identifiers:
-            "Keep this iPhone unlocked with Wi-Fi on. Check that Developer Mode is still on, then retry."
+            "请保持 iPhone 解锁并连接 Wi-Fi，检查开发者模式是否仍开启，然后重试。"
         case .download:
-            "SkyType couldn’t download all the files. Try another Wi-Fi network or a hotspot."
+            "部分文件未下载成功。请换用其他 Wi-Fi 或个人热点。"
         case .verify:
-            "SkyType couldn’t verify the files and stopped before installation. Try another network or check for a SkyType update."
+            "文件校验失败，安装已停止。请更换网络或检查 SkyType 更新。"
         case .signing:
-            "SkyType couldn’t get a signature from Apple. Try another network or retry later."
+            "无法获取 Apple 签名。请更换网络或稍后再试。"
         case .transfer, .confirm:
-            "Keep this iPhone unlocked and SkyType open. Retry to check whether the image installed before downloading again."
+            "请保持 iPhone 解锁并让 SkyType 停留在前台。点重试可在重新下载前检查镜像是否已安装。"
         case .controls:
-            "Keep this iPhone unlocked and retry. If controls still don’t respond, restart your iPhone and try again."
+            "请保持 iPhone 解锁并重试。如果触控仍无响应，请重启 iPhone 后重试。"
         }
     }
 }

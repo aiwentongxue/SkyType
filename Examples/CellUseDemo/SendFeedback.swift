@@ -34,31 +34,31 @@ struct SendFeedback: View {
                 Section {
                     Text(pairingSummary).font(.footnote)
                 } header: {
-                    Text("Setup details to send")
+                    Text("将要发送的设置信息")
                 } footer: {
-                    Text("Includes setup timing and device software details. No codes or screen content. Leave out passcodes and pairing codes.")
+                    Text("包含设置耗时与设备软件信息，不包含验证码或画面。请勿填写密码或配对码。")
                 }
             }
-            Section(diagnostics ? "Additional feedback (optional)" : "Feedback") {
+            Section(diagnostics ? "补充反馈（可选）" : "反馈") {
                 TextEditor(text: $message)
                     .frame(minHeight: 120)
-                    .accessibilityLabel("Feedback")
+                    .accessibilityLabel("反馈")
             }
             if !diagnostics, let pairingSummary {
                 Section {
-                    Toggle("Include setup details", isOn: $includePairing)
+                    Toggle("附加设置信息", isOn: $includePairing)
                 } footer: {
                     Text(pairingSummary)
                 }
             }
             Section {
-                TextField("Email for a reply (optional)", text: $email)
+                TextField("回复邮箱（可选）", text: $email)
                     .keyboardType(.emailAddress)
                     .textContentType(.emailAddress)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
             } footer: {
-                Text("Leave your email if you’d like us to follow up.")
+                Text("如需回复，请留下电子邮箱。")
             }
             Section {
                 Button {
@@ -66,9 +66,9 @@ struct SendFeedback: View {
                     Task { await submit() }
                 } label: {
                     if sending {
-                        ProgressView("Sending…")
+                        ProgressView("正在发送…")
                     } else {
-                        Text(diagnostics ? "Send setup report" : "Send Feedback")
+                        Text(diagnostics ? "发送设置报告" : "发送反馈")
                     }
                 }
                 .disabled(report.isEmpty)
@@ -79,12 +79,12 @@ struct SendFeedback: View {
         }
         .disabled(sending)
         .navigationBarBackButtonHidden(sending)
-        .navigationTitle(diagnostics ? "Review setup report" : "Send Feedback")
+        .navigationTitle(diagnostics ? "检查设置报告" : "发送反馈")
         .onChange(of: message) { submissionID = UUID() }
         .onChange(of: includePairing) { submissionID = UUID() }
         .onChange(of: email) { submissionID = UUID() }
-        .alert("Feedback sent", isPresented: $sent) {
-            Button("Done") { dismiss() }
+        .alert("反馈已发送", isPresented: $sent) {
+            Button("完成") { dismiss() }
         }
     }
 
@@ -92,7 +92,7 @@ struct SendFeedback: View {
         defer { sending = false }
         error = nil
         guard report.utf16.count <= 4000 else {
-            error = "Keep your feedback under 4,000 characters."
+            error = "反馈内容请控制在 4000 字以内。"
             return
         }
         let payload = Submission(
@@ -109,7 +109,7 @@ struct SendFeedback: View {
             request.httpBody = try JSONEncoder().encode(payload)
             let (data, response) = try await URLSession.shared.data(for: request)
             guard response is HTTPURLResponse else {
-                error = "Couldn’t send feedback. Please try again."
+                error = "发送失败，请重试。"
                 return
             }
             let result = try JSONDecoder().decode(Receipt.self, from: data)
@@ -117,13 +117,13 @@ struct SendFeedback: View {
                 sent = true
             } else {
                 error = switch result.error {
-                case "invalid_email": "Enter a valid email address or leave it blank."
-                case "rate_limited": "Feedback is temporarily busy. Please try again later."
-                default: "Couldn’t send feedback. Please try again."
+                case "invalid_email": "请输入有效的电子邮箱或留空。"
+                case "rate_limited": "反馈服务繁忙，请稍后再试。"
+                default: "发送失败，请重试。"
                 }
             }
         } catch {
-            self.error = "Couldn’t send feedback. Please try again."
+            self.error = "发送失败，请重试。"
         }
     }
 

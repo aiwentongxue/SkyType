@@ -1,0 +1,76 @@
+# iOS 17+ edition. The local WebDriverAgent test runner replaces Device Hub.
+name: SkyTypeCompat
+options:
+  preGenCommand: python3 Scripts/compat-info.py
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  CellUse:
+    path: .
+  WebRTC:
+    url: https://github.com/stasel/WebRTC.git
+    exactVersion: 159.0.0
+  Mixpanel:
+    url: https://github.com/mixpanel/mixpanel-swift.git
+    exactVersion: 7.2.0
+targets:
+  SkyTypeCompat:
+    type: application
+    platform: iOS
+    configFiles:
+      Debug: Config/Project.xcconfig
+      Release: Config/Project.xcconfig
+    sources:
+      - path: Examples/SharedBrand
+      - path: Examples/Compatibility
+      - path: Runtime/Sources/PhoneProbeCore/ProbeTargetGeometry.swift
+      - path: Examples/CellUseDemo
+        excludes:
+          - AgentRunnerPanel.swift
+          - AppLink.swift
+          - ContinuedWork.swift
+          - DDIPrefetch.swift
+          - GlideAgent.swift
+          - GlidePanel.swift
+          - GlideReconnect.swift
+          - GlideScreenGeometry.swift
+          - LocalPairing.swift
+          - OnDeviceAgentRun.swift
+          - PairingBackgroundWork.swift
+          - PairingHostLabel.swift
+          - PhoneSetup.swift
+          - ProbeModel.swift
+          - ReviewerDemo.swift
+          - SequencePanel.swift
+          - TargetPicker.swift
+          - VPNChoice.swift
+      - path: THIRD_PARTY_NOTICES.md
+        buildPhase: resources
+      - path: LICENSE
+        buildPhase: resources
+      - path: NOTICE
+        buildPhase: resources
+    dependencies:
+      - package: CellUse
+      - package: WebRTC
+      - package: Mixpanel
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SINGLE_PROFILE SKYTYPE_COMPAT"
+        SWIFT_OBJC_BRIDGING_HEADER: Examples/CellUseDemo/SkydiveAudio.h
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_FILE: .build/SkyTypeCompat-Info.plist
+        SKYPHONE_REVIEW_CODE: ""
+        SKYPHONE_FEEDBACK_ENABLED: NO
+        PRODUCT_BUNDLE_IDENTIFIER: $(PROBE_BUNDLE_ID)
+        DEVELOPMENT_TEAM: $(PROBE_TEAM)
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+schemes:
+  SkyTypeCompat:
+    build:
+      targets:
+        SkyTypeCompat: all

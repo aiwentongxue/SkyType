@@ -13,7 +13,7 @@ struct TargetPicker: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 12) {
-                Text("Check that this is Calculator showing 0. Tap the center of 7 in this image, then confirm.")
+                Text("请确认画面中的计算器显示 0。点图中数字 7 的中心，然后确认。")
                     .font(.callout)
                 GeometryReader { geometry in
                     let scale = min(geometry.size.width / Double(frame.image.width),
@@ -40,15 +40,15 @@ struct TargetPicker: View {
                         .frame(width: geometry.size.width, height: geometry.size.height)
                         .privacySensitive()
                 }
-                Button("Confirm 7 target") {
+                Button("确认数字 7 的位置") {
                     if let point { confirm(point.x, point.y); dismiss() }
                 }.buttonStyle(.borderedProminent).disabled(point == nil)
-                Text("Saving the selection sends no input. Arm it from the main screen when connected.")
+                Text("保存位置不会执行输入。连接后请在主界面启用测试。")
                     .font(.caption).foregroundStyle(.secondary)
             }
             .padding()
-            .navigationTitle("Select the test target")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .navigationTitle("选择测试目标")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
         }
     }
 }

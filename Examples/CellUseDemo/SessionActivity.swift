@@ -19,8 +19,8 @@ import Foundation
     static func alertTitle(for kind: SessionNote.Kind) -> String {
         switch kind {
         case .reply: return "SkyType"
-        case .done: return "SkyType · Done"
-        case .help: return "SkyType needs help"
+        case .done: return "SkyType · 已完成"
+        case .help: return "SkyType 需要协助"
         case .progress: return "SkyType"
         }
     }

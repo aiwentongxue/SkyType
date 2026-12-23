@@ -11,6 +11,11 @@ precondition(GlideCommand.local("Scroll down.") == .swipe(fromX:0.5,fromY:0.73,t
 precondition(GlideCommand.local("TYPE Hello") == .typeText("Hello"))
 precondition(GlideCommand.local("Type " + String(repeating:"x",count:33)) == nil)
 precondition(GlideCommand.local("send email") == nil)
+precondition(GlideCommand.local("向下滚动。") == GlideCommand.local("scroll down"))
+precondition(GlideCommand.local("向上滚动") == GlideCommand.local("scroll up"))
+precondition(GlideCommand.local("输入 Hello") == .typeText("Hello"))
+precondition(LabelAgent.label("点击通用") == "通用")
+precondition(LabelAgent.label("Tap General") == "general")
 func parse(_ json: String) -> PhoneAction? {
     try? JSONDecoder().decode(GlideAgent.Reply.self, from: Data(json.utf8)).validated()
 }
@@ -40,7 +45,7 @@ let duplicate = try await agent.nextAction(for: sample(["General","General"]))
 precondition(duplicate.action == .finish)
 let missing = try await agent.nextAction(for: sample(["Music"]))
 precondition(missing.action == .finish)
-print("13 Glide checks passed")
+print("18 Glide checks passed")
 SWIFT
 swiftc -swift-version 6 -I "$tmp" -L "$tmp" -lCellUse -Xlinker -rpath -Xlinker "$tmp" Examples/CellUseDemo/GlideAgent.swift "$tmp/main.swift" -o "$tmp/check"
 "$tmp/check"

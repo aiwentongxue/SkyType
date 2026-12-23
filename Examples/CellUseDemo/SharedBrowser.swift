@@ -27,7 +27,8 @@ import UIKit
         let id = UUID()
         // iOS doesn't expose HTTP loopback as a callback matcher. Use a
         // nonmatching private scheme so the browser can reach our listener.
-        let web = ASWebAuthenticationSession(url: url, callback: .customScheme("skyphone-unused-\(id.uuidString.lowercased())")) { [weak self] _, error in
+        let scheme = "skyphone-unused-\(id.uuidString.lowercased())"
+        let completed: ASWebAuthenticationSession.CompletionHandler = { [weak self] _, error in
             let cancelled = (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin
             Task { @MainActor in
                 guard let self, self.generation == id else { return }
@@ -35,6 +36,12 @@ import UIKit
                 self.session = nil
                 onClose(cancelled)
             }
+        }
+        let web: ASWebAuthenticationSession
+        if #available(iOS 17.4, *) {
+            web = ASWebAuthenticationSession(url: url, callback: .customScheme(scheme), completionHandler: completed)
+        } else {
+            web = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme, completionHandler: completed)
         }
         web.presentationContextProvider = self
         web.prefersEphemeralWebBrowserSession = false

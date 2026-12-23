@@ -25,7 +25,7 @@ struct CommandBar: View {
             .overlay(RoundedRectangle(cornerRadius: 25).stroke(.blue.opacity(0.22)))
             if !result.isEmpty { Text(result).font(.footnote).foregroundStyle(.secondary) }
             if live.progressUnavailable {
-                Label("系统暂未允许后台任务。可回到前台重试或开启麦克风后重新开始。", systemImage: "exclamationmark.triangle")
+                Label(backgroundHint, systemImage: "exclamationmark.triangle")
                     .font(.footnote).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -34,6 +34,11 @@ struct CommandBar: View {
             if value.last == "\n" { send() }
         }
         .padding(.bottom, 14)
+    }
+
+    private var backgroundHint: String {
+        if #available(iOS 26, *) { return "系统暂未允许后台任务。请在前台重试。" }
+        return "此系统只支持短时后台文字操作。离开 SkyType 后请及时返回，系统收回运行时间时将停止共享。"
     }
 
     private func send() {

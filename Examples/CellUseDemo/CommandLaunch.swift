@@ -1,6 +1,25 @@
 import Foundation
 import Observation
 
+/// Independent of the microphone switch used by the app's Start button.
+enum ShortcutInput: String, CaseIterable {
+    case text, voice
+    static let key = "skytype.shortcutInput"
+    static func saved(in defaults: UserDefaults = .standard) -> Self {
+        defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .text
+    }
+
+    enum Route: Equatable { case ask, supplied, startVoice, listening }
+    func route(newSession: Bool, hasText: Bool, listening: Bool) -> Route {
+        if hasText { return .supplied }
+        if self == .voice {
+            if newSession { return .startVoice }
+            if listening { return .listening }
+        }
+        return .ask
+    }
+}
+
 /// Keeps at most one unsent request in memory. A prompt belongs to the
 /// sharing interval in which it was opened, including the connection phase.
 @Observable @MainActor final class CommandLaunch {
@@ -13,7 +32,7 @@ import Observation
             case .paused: "会话已暂停。请在 SkyType 中继续后再发送。"
             case .busy: "上一条指令还在等待连接，请稍后再试。"
             case .expired: "会话已变化或等待超时，指令未发送。请重新输入。"
-            case .microphoneChanged: "麦克风设置已改变，指令未发送。请重新输入。"
+            case .microphoneChanged: "唤起方式已更改，请重新发送指令。"
             case .foreground: "当前无法打开 SkyType。请解锁 iPhone 后重试。"
             }
         }
@@ -37,10 +56,11 @@ import Observation
     private(set) var waiting = false
 
     var requestID: UUID? { stage == .requested ? id : nil }
+    var requestedMicrophone: Bool? { stage == .requested ? microphone : nil }
 
     func target(microphone: Bool) throws -> Target {
         if stage == .paused { throw Failure.paused }
-        guard first == nil else { throw Failure.busy }
+        guard stage != .requested, first == nil else { throw Failure.busy }
         return Target(id: id, startsSession: stage == .idle, microphone: microphone)
     }
 
@@ -48,6 +68,25 @@ import Observation
         guard target.id == id else { throw Failure.expired }
         guard first == nil else { throw Failure.busy }
         if target.startsSession && microphone != target.microphone { throw Failure.microphoneChanged }
+    }
+
+    func requestVoice(_ target: Target, preference: ShortcutInput, now: ContinuousClock.Instant = .now) throws {
+        try validate(target, microphone: preference == .voice)
+        guard stage == .idle, target.startsSession, target.microphone else { throw Failure.expired }
+        reserve(microphone: true)
+        deadline = now.advanced(by: .seconds(12))
+    }
+
+    private func reserve(microphone: Bool) {
+        id = UUID()
+        self.microphone = microphone
+        stage = .requested
+        let request = id
+        expiry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(12)) } catch { return }
+            guard self?.requestID == request else { return }
+            self?.end()
+        }
     }
 
     func submit(_ raw: String, target: Target, microphone: Bool, readySession: UUID?,
@@ -60,15 +99,7 @@ import Observation
         }
         if stage == .idle {
             // Invalidate any second prompt which was opened while idle.
-            id = UUID()
-            self.microphone = microphone
-            stage = .requested
-            let request = id
-            expiry = Task { [weak self] in
-                do { try await Task.sleep(for: .seconds(12)) } catch { return }
-                guard self?.requestID == request else { return }
-                self?.end()
-            }
+            reserve(microphone: microphone)
         }
         first = text
         waiting = true

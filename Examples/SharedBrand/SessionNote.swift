@@ -84,31 +84,31 @@ enum ControlIssue: String, Codable, Sendable {
 
     var title: String {
         switch self {
-        case .screen: "Waiting for the screen"
-        case .touch: "Waiting for touch control"
-        case .orientation: "Rotate your iPhone"
-        case .safety: "Checking this action"
-        case .silent: "No sound detected"
-        case .muted: "Paused · Mic muted"
-        case .interrupted: "Paused · Audio interrupted"
-        case .disconnected: "Phone disconnected"
-        case .service: "Connection lost"
-        case .confirmation: "Confirmation needed"
+        case .screen: "等待屏幕画面"
+        case .touch: "等待触控就绪"
+        case .orientation: "请旋转 iPhone"
+        case .safety: "正在检查操作"
+        case .silent: "未检测到声音"
+        case .muted: "已暂停 · 麦克风静音"
+        case .interrupted: "已暂停 · 音频中断"
+        case .disconnected: "手机已断开"
+        case .service: "连接已断开"
+        case .confirmation: "需要确认"
         }
     }
 
     var hint: String {
         switch self {
-        case .screen: "Unlock your iPhone and keep the screen on."
-        case .touch: "If control doesn’t return, reconnect in SkyPhone."
-        case .orientation: "Hold your iPhone upright to continue."
-        case .safety: "Wait for the check to finish."
-        case .silent: "Check your microphone and audio input."
-        case .muted: "Open SkyPhone to unmute and resume."
-        case .interrupted: "Resume in SkyPhone when your audio is available."
-        case .disconnected: "Open SkyPhone to reconnect this iPhone."
-        case .service: "Check your network and start another session."
-        case .confirmation: "Review the action on your iPhone before continuing."
+        case .screen: "请解锁 iPhone 并保持屏幕常亮。"
+        case .touch: "若触控仍未恢复，请在 SkyType 中重新连接。"
+        case .orientation: "请将 iPhone 竖起以继续。"
+        case .safety: "请等待检查完成。"
+        case .silent: "请检查麦克风和音频输入。"
+        case .muted: "请打开 SkyType，取消静音后继续。"
+        case .interrupted: "音频恢复后，请返回 SkyType 继续。"
+        case .disconnected: "请打开 SkyType 重新连接这台 iPhone。"
+        case .service: "请检查网络并重新开始会话。"
+        case .confirmation: "请在 iPhone 上确认操作后继续。"
         }
     }
 }

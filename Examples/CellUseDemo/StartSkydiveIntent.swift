@@ -18,7 +18,11 @@ import Observation
 
 struct StartSkydiveIntent: AppIntent {
     static let title: LocalizedStringResource = "启动 SkyType"
-    static let description = IntentDescription("按所选的麦克风模式开始与 OpenAI 共享屏幕。")
+    static let description = IntentDescription("按快捷指令唤起偏好打开 SkyType，开始与 OpenAI 共享屏幕。")
+    #if SKYTYPE_COMPAT
+    static var openAppWhenRun: Bool { true }
+    #endif
+    @available(iOS 26, *)
     static var supportedModes: IntentModes { .foreground(.immediate) }
     static var authenticationPolicy: IntentAuthenticationPolicy { .requiresLocalDeviceAuthentication }
 

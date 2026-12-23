@@ -16,7 +16,7 @@ private struct Badge: View {
                         .overlay(Circle().stroke(.black, lineWidth:1))
                 }
             }
-            .accessibilityLabel(unread ? "SkyPhone, unread update" : "SkyPhone")
+            .accessibilityLabel(unread ? "SkyType，有未读消息" : "SkyType")
     }
 }
 
@@ -43,7 +43,7 @@ private struct NoteBadge: View {
         Image(systemName:symbol)
             .font(.caption2)
             .foregroundStyle(tint)
-            .accessibilityLabel(note.kind == .help ? "SkyPhone needs help" : "SkyPhone reply")
+            .accessibilityLabel(note.kind == .help ? "SkyType 需要协助" : "SkyType 回复")
     }
 }
 
@@ -54,7 +54,7 @@ private struct NoteBadge: View {
                 Badge(size:48, unread:context.state.hasUnreadUpdate)
                 VStack(alignment:.leading,spacing:3) {
                     HStack(spacing:6) {
-                        Text("SkyPhone").font(.headline)
+                        Text("SkyType").font(.headline)
                         if let note = context.state.feedbackNote, note.needsAlert {
                             Text(context.state.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                         }
@@ -64,7 +64,7 @@ private struct NoteBadge: View {
                     } else if let note = context.state.feedbackNote, note.needsAlert {
                         NotePreview(note:note)
                     } else {
-                        Text(context.state.sharingActive ? "Sharing screen and microphone" : context.state.title)
+                        Text(context.state.sharingActive ? "正在共享屏幕与麦克风" : context.state.title)
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
@@ -86,12 +86,12 @@ private struct NoteBadge: View {
                                 .frame(width:44,height:44)
                                 .contentShape(Rectangle())
                         }
-                        .accessibilityLabel("Read full reply")
+                        .accessibilityLabel("查看完整回复")
                     }
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(spacing:3) {
-                        Text("SkyPhone").font(.headline)
+                        Text("SkyType").font(.headline)
                         if !hasReply {
                             Text(context.state.title).font(.caption).foregroundStyle(.secondary)
                         }
@@ -121,7 +121,7 @@ private struct NoteBadge: View {
                     } else if let note = context.state.feedbackNote, note.needsAlert {
                         NoteBadge(note:note)
                     } else if context.state.sharingActive {
-                        Image(systemName:"mic.fill").foregroundStyle(.cyan).accessibilityLabel("Listening")
+                        Image(systemName:"mic.fill").foregroundStyle(.cyan).accessibilityLabel("正在聆听")
                     } else if context.state.phase == .ready {
                         Image(systemName:"ellipsis")
                     } else {

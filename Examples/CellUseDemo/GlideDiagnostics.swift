@@ -28,19 +28,19 @@ struct GlideReport: Codable, Sendable {
         case foregroundUniversal, backgroundUniversal
         var label: String {
             switch self {
-            case .alarmShortcut: "Alarm shortcut"
-            case .paired: "Paired launch accepted"
-            case .serviceUnavailable: "App service unavailable"
-            case .launchRejected: "App service declined or couldn’t confirm the launch"
-            case .launchTimeout: "App service timed out"
-            case .launchExpired: "Launch request expired"
-            case .appNotMatched: "No unique installed app matched the name"
-            case .foreground: "Foreground · registered link"
-            case .background: "Background · registered link"
-            case .foregroundUnknown: "Foreground · unrecognized link"
-            case .backgroundUnknown: "Background · unrecognized link"
-            case .foregroundUniversal: "Foreground · universal link fallback"
-            case .backgroundUniversal: "Background · universal link fallback"
+            case .alarmShortcut: "闹钟快捷指令"
+            case .paired: "已接受配对启动请求"
+            case .serviceUnavailable: "应用服务不可用"
+            case .launchRejected: "应用服务拒绝启动或无法确认结果"
+            case .launchTimeout: "应用服务超时"
+            case .launchExpired: "启动请求已过期"
+            case .appNotMatched: "没有找到唯一匹配的已安装应用"
+            case .foreground: "前台 · 已注册链接"
+            case .background: "后台 · 已注册链接"
+            case .foregroundUnknown: "前台 · 未识别链接"
+            case .backgroundUnknown: "后台 · 未识别链接"
+            case .foregroundUniversal: "前台 · 通用链接备用方式"
+            case .backgroundUniversal: "后台 · 通用链接备用方式"
             }
         }
     }
@@ -203,7 +203,7 @@ struct GlideReport: Codable, Sendable {
         do {
             try fs.copyItem(at:file,to:path)
             for older in archives.dropFirst(19) { try fs.removeItem(at:older) }
-        } catch { print("Could not archive the previous run.") }
+        } catch { print("无法归档上次会话。") }
     }
     func delete() throws {
         usageTask?.cancel()
@@ -416,7 +416,102 @@ private final class DiagnosticsStore: @unchecked Sendable {
         } catch {
             directoryPrepared = false
             // A storage failure must never interrupt phone control.
-            print("Glide could not save local diagnostics.")
+            print("无法在本机保存诊断记录。")
+        }
+    }
+}
+
+// Keep the Codable identifiers stable across upgrades. Translate only for display.
+extension GlideReport.End {
+    var chinese: String {
+        switch self {
+        case .stopped: "已停止"
+        case .setupInterrupted: "设置中断"
+        case .connectionFailed: "连接失败"
+        case .phoneDisconnected: "手机已断开"
+        case .channelClosed: "连接通道已关闭"
+        case .serviceEnded: "服务已结束"
+        case .serviceError: "服务异常"
+        case .confirmation: "等待确认"
+        case .safetyBlocked: "安全检查未通过"
+        case .hangup: "已挂断"
+        case .invalidEvent: "事件无效"
+        case .replyFailed: "回复失败"
+        }
+    }
+}
+
+extension GlideReport.Kind {
+    var chinese: String {
+        switch self {
+        case .launch: "启动应用"
+        case .shortcut: "快捷指令"
+        case .home: "主屏幕"
+        case .move: "移动"
+        case .click: "点击"
+        case .drag: "拖动"
+        case .hold: "长按"
+        case .scroll: "滚动"
+        case .hotkey: "组合键"
+        case .press: "按键"
+        case .text: "输入文字"
+        case .release: "松开"
+        case .wait: "等待"
+        case .sleep: "休眠"
+        case .inspect: "查看"
+        case .confirm: "确认"
+        case .hangup: "挂断"
+        case .feedback: "反馈"
+        case .unknown: "未知操作"
+        }
+    }
+}
+
+extension GlideReport.Result {
+    var chinese: String {
+        switch self {
+        case .accepted: "已接受"
+        case .processed: "已处理"
+        case .ended: "已结束"
+        case .paused: "已暂停"
+        case .oldView: "画面已过期"
+        case .frameTimeout: "等待画面超时"
+        case .noVisibleChange: "画面无明显变化"
+        case .screenChanged: "画面已变化"
+        case .safetyCheck: "安全检查"
+        case .controlChanged: "控制状态已变化"
+        case .unreadable: "无法读取"
+        case .inputUnavailable: "无法输入"
+        case .invalidAction: "操作无效"
+        case .unsupported: "暂不支持"
+        case .deliveryFailed: "发送失败"
+        case .contextChanged: "操作环境已变化"
+        }
+    }
+}
+
+extension GlideReport.Scroll {
+    var chinese: String {
+        switch self {
+        case .fineUp: "向上微调"
+        case .fineDown: "向下微调"
+        case .normalUp: "向上滚动"
+        case .normalDown: "向下滚动"
+        case .largeUp: "向上大幅滚动"
+        case .largeDown: "向下大幅滚动"
+        case .horizontal: "横向滚动"
+        }
+    }
+}
+
+extension GlideReport.Notice {
+    var chinese: String {
+        switch self {
+        case .help: "请求协助"
+        case .progress: "进度"
+        case .done: "已完成"
+        case .reply: "回复"
+        case .cleared: "已清除"
         }
     }
 }
